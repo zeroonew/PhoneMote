@@ -1,0 +1,1629 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>PhoneMote 控制台</title>
+<style>
+  :root, body[data-theme="midnight"] {
+    --bg0:#0B1020; --bg1:#14213A; --bg2:#17354A;
+    --glass:rgba(18,28,48,.68); --glass-strong:rgba(15,23,41,.91); --control:rgba(112,139,181,.16);
+    --stroke:rgba(225,235,255,.14); --stroke-strong:rgba(225,235,255,.25);
+    --text:#F4F7FC; --muted:#93A2B8; --accent:#8FB8FF; --accent-ink:#0A162A;
+    --success:#72DBAD; --danger:#FF9898; --shadow:rgba(0,0,0,.28);
+  }
+  body[data-theme="graphite"] {
+    --bg0:#111214; --bg1:#202226; --bg2:#303237;
+    --glass:rgba(31,33,37,.70); --glass-strong:rgba(25,26,29,.92); --control:rgba(220,224,230,.10);
+    --stroke:rgba(255,255,255,.13); --stroke-strong:rgba(255,255,255,.25);
+    --text:#F5F5F3; --muted:#A2A4AA; --accent:#E0E2E6; --accent-ink:#1B1C1F;
+    --success:#8BD2B0; --danger:#F3A2A2; --shadow:rgba(0,0,0,.32);
+  }
+  body[data-theme="sage"] {
+    --bg0:#0D1714; --bg1:#183028; --bg2:#294B3D;
+    --glass:rgba(22,42,35,.70); --glass-strong:rgba(17,34,28,.92); --control:rgba(151,203,174,.12);
+    --stroke:rgba(221,244,230,.14); --stroke-strong:rgba(221,244,230,.26);
+    --text:#F1F7F3; --muted:#9DB0A5; --accent:#A8D8BE; --accent-ink:#10231B;
+    --success:#9DE1B9; --danger:#F0A5A5; --shadow:rgba(0,0,0,.28);
+  }
+  body[data-theme="violet"] {
+    --bg0:#151022; --bg1:#2A1C3D; --bg2:#49305D;
+    --glass:rgba(39,27,55,.70); --glass-strong:rgba(32,23,45,.92); --control:rgba(196,176,245,.13);
+    --stroke:rgba(239,229,255,.14); --stroke-strong:rgba(239,229,255,.26);
+    --text:#F8F4FC; --muted:#B0A3BC; --accent:#D0BDF7; --accent-ink:#261738;
+    --success:#99DAB8; --danger:#F3A5B4; --shadow:rgba(0,0,0,.30);
+  }
+  body[data-theme="porcelain"] {
+    --bg0:#E7EDF3; --bg1:#F7F9FB; --bg2:#DCE6EE;
+    --glass:rgba(255,255,255,.58); --glass-strong:rgba(248,250,252,.91); --control:rgba(80,111,139,.09);
+    --stroke:rgba(30,52,72,.12); --stroke-strong:rgba(30,52,72,.22);
+    --text:#182430; --muted:#647386; --accent:#527C9F; --accent-ink:#FFFFFF;
+    --success:#237A57; --danger:#B6444C; --shadow:rgba(43,63,80,.16);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent;
+      -webkit-user-select:none; user-select:none; }
+  html,body { width:100%; height:100%; overflow:hidden; color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif;
+    touch-action:none; overscroll-behavior:none; }
+  body { background:radial-gradient(120% 80% at 90% 0%,var(--bg2) 0%,transparent 58%),
+    radial-gradient(90% 70% at 0% 100%,var(--bg1) 0%,transparent 62%),var(--bg0);
+    transition:background .28s ease,color .2s ease; }
+  button,input { font:inherit; }
+  button { color:inherit; cursor:pointer; }
+  button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .bar { position:fixed; left:0; right:0; top:0; padding:7px 9px; z-index:30;
+    background:var(--glass); backdrop-filter:blur(26px) saturate(1.45); -webkit-backdrop-filter:blur(26px) saturate(1.45);
+    border-bottom:1px solid var(--stroke); box-shadow:0 8px 24px var(--shadow);
+    font-size:12px; display:flex; justify-content:space-between; align-items:center; gap:5px; flex-wrap:wrap; row-gap:4px; }
+  #wsStatus { color:var(--muted); font-weight:600; letter-spacing:.01em; }
+  #wsStatus.ok { color:var(--success); } #wsStatus.err { color:var(--danger); }
+  #ipRow { display:flex; gap:6px; align-items:center; }
+  #ipRow input { width:100px; padding:6px 9px; background:var(--control); border:1px solid var(--stroke);
+    border-radius:999px; color:var(--text); font-size:12px; }
+  .btn { min-height:28px; padding:5px 10px; background:var(--control); border:1px solid transparent;
+    border-radius:999px; color:var(--text); font-size:12px; font-weight:550;
+    transition:transform .14s ease,background .18s ease,border-color .18s ease; }
+  .btn:active { transform:scale(.93); background:var(--stroke-strong); }
+  .btn[aria-expanded="true"] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  #topbar.bt-mode { flex-wrap:nowrap; padding:6px 7px; gap:4px; }
+  #topbar.bt-mode .btn { padding:5px 8px; white-space:nowrap; }
+  #topbar.bt-mode #wsStatus { flex:1; min-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #topbar.bt-mode #ipRow { flex:none; gap:0; }
+  @media (max-width:340px) {
+    #topbar.bt-mode { gap:3px; padding:6px; }
+    #topbar.bt-mode .btn { padding:5px 6px; font-size:11px; }
+  }
+
+  .dropdown { position:fixed; top:40px; left:8px; right:8px; z-index:20; color:var(--text);
+    background:var(--glass-strong); backdrop-filter:blur(30px) saturate(1.4); -webkit-backdrop-filter:blur(30px) saturate(1.4);
+    border:1px solid var(--stroke); border-top:none; border-radius:0 0 24px 24px; box-shadow:0 20px 50px var(--shadow);
+    padding:12px; font-size:12px; max-height:64vh; overflow-y:auto; overscroll-behavior:contain;
+    animation:sheet-in .2s ease both; }
+  #panel { max-height:min(68vh,580px); }
+  @keyframes sheet-in { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
+  .appearance-row { padding:10px 2px 12px; border-bottom:1px solid var(--stroke); margin-bottom:8px; }
+  .section-heading { display:flex; justify-content:space-between; align-items:center; color:var(--muted); margin-bottom:9px; }
+  #themeName { color:var(--text); font-weight:600; }
+  .theme-list { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .theme-swatch { width:44px; height:34px; border-radius:12px; border:1px solid var(--stroke);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.28); transition:transform .16s ease,box-shadow .16s ease; }
+  .theme-swatch.selected { transform:translateY(-2px); box-shadow:0 0 0 2px var(--glass-strong),0 0 0 4px var(--accent); }
+  .theme-swatch:active { transform:scale(.91); }
+  .p-row { margin:10px 0 14px; }
+  .p-row .lbl { display:flex; justify-content:space-between; color:var(--muted); font-size:12px; margin-bottom:7px; }
+  .p-row .lbl .val { color:var(--accent); font-family:ui-monospace,"SFMono-Regular",Consolas,monospace; }
+  .p-row input[type=range] { width:100%; height:24px; -webkit-appearance:none; background:transparent; }
+  .p-row input[type=range]::-webkit-slider-runnable-track { height:5px; background:var(--control); border-radius:999px; }
+  .p-row input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:19px; height:19px;
+    background:var(--accent); border:1px solid var(--stroke-strong); border-radius:50%; margin-top:-7px;
+    box-shadow:0 2px 8px var(--shadow); }
+  .segmented { display:flex; gap:4px; padding:4px; border-radius:14px; background:var(--control); border:1px solid var(--stroke); }
+  .segmented button { flex:1; min-width:0; min-height:32px; padding:5px 3px; border:0; border-radius:10px;
+    background:transparent; color:var(--muted); font-size:11px; white-space:nowrap; transition:background .18s ease,color .18s ease,transform .14s ease; }
+  .segmented button.selected { background:var(--glass); color:var(--text); box-shadow:0 2px 9px var(--shadow); }
+  .segmented button:active { transform:scale(.95); }
+  .control-note { margin-top:7px; color:var(--muted); font-size:10px; }
+  .diag { font-family:ui-monospace,"SFMono-Regular",Consolas,monospace; font-size:11px; color:var(--muted); }
+  .diag .row { display:flex; justify-content:space-between; padding:3px 0; }
+  .diag .val { color:var(--accent); }
+  #log { margin-top:6px; max-height:80px; overflow-y:auto; font-size:10px; color:var(--muted); }
+  #log div { padding:2px 0; border-bottom:1px solid var(--stroke); }
+  .wide-btn { width:100%; padding:10px; margin:5px 0; background:var(--control); border:1px solid var(--stroke);
+    border-radius:14px; color:var(--text); font-size:13px; transition:transform .14s ease,background .18s ease; }
+  .wide-btn:active { transform:scale(.98); background:var(--stroke-strong); }
+  .primary-btn { background:var(--accent); color:var(--accent-ink); border-color:transparent; font-weight:650; }
+  .sec-toggle { width:100%; text-align:left; background:none; border:none; color:var(--accent);
+    font-size:12px; padding:9px 2px; }
+  #gestureHelp { font-size:11px; color:var(--muted); line-height:1.9; padding:2px 2px 8px; }
+  #gestureHelp b { color:var(--text); font-weight:600; }
+
+  #enableBtn { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    padding:16px 28px; background:var(--glass-strong); border:1px solid var(--stroke-strong); border-radius:22px; color:var(--text);
+    box-shadow:0 18px 45px var(--shadow); backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
+    font-size:17px; font-weight:600; z-index:20; }
+  #enableBtn:active { transform:translate(-50%,-50%) scale(.96); }
+  #touchArea { position:fixed; inset:0; top:40px; z-index:5; overflow:hidden;
+    background:linear-gradient(145deg,var(--glass),var(--control));
+    backdrop-filter:blur(24px) saturate(1.25); -webkit-backdrop-filter:blur(24px) saturate(1.25);
+    border-top:1px solid var(--stroke); box-shadow:inset 0 1px 0 var(--stroke); }
+  #touchArea::before { content:""; position:absolute; inset:18px; border:1px solid var(--stroke); border-radius:28px;
+    background-image:linear-gradient(var(--stroke) 1px,transparent 1px),linear-gradient(90deg,var(--stroke) 1px,transparent 1px);
+    background-size:36px 36px; opacity:.20; pointer-events:none; }
+  #touchArea::after { content:""; position:absolute; width:220px; height:220px; right:-85px; bottom:-90px;
+    border:1px solid var(--stroke-strong); border-radius:50%; box-shadow:0 0 0 32px var(--control),0 0 0 64px var(--stroke);
+    opacity:.28; pointer-events:none; }
+  #touchDirectionTexture { position:absolute; left:50%; top:50%; width:min(64vw,300px); height:min(64vw,300px);
+    color:var(--accent); opacity:.32; pointer-events:none; transform:translate(-50%,-50%) rotate(0deg);
+    transform-origin:50% 50%; transition:transform .28s ease; }
+  #touchDirectionTexture svg { display:block; width:100%; height:100%; }
+  @media (orientation:landscape) { .bar { padding-top:4px; padding-bottom:4px; } .dropdown { max-height:72vh; }
+    #touchDirectionTexture { width:min(42vh,240px); height:min(42vh,240px); } }
+  .float-btn { position:fixed; z-index:15; width:48px; height:48px; border-radius:50%;
+    background:var(--glass-strong); border:1px solid var(--stroke-strong); color:var(--text); font-size:12px; font-weight:600;
+    box-shadow:0 10px 28px var(--shadow),inset 0 1px 0 var(--stroke);
+    backdrop-filter:blur(22px) saturate(1.35); -webkit-backdrop-filter:blur(22px) saturate(1.35);
+    transition:transform .14s ease,background .18s ease,box-shadow .18s ease; }
+  .float-btn:active { transform:scale(.91); background:var(--control); }
+  .lift-btn { border-style:dashed; letter-spacing:.08em; }
+  .lift-btn.is-held { background:var(--accent); color:var(--accent-ink); border-style:solid;
+    box-shadow:0 0 0 7px var(--control),0 12px 34px var(--shadow); transform:scale(.94); }
+  #hint { position:fixed; bottom:10px; left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 28px);
+    padding:8px 14px; border:1px solid var(--stroke); border-radius:18px; background:var(--glass);
+    backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); box-shadow:0 8px 26px var(--shadow);
+    font-size:11px; color:var(--muted); text-align:center; z-index:8; line-height:1.65; pointer-events:none; }
+  #hkForm input { background:var(--control)!important; color:var(--text)!important;
+    border:1px solid var(--stroke)!important; border-radius:11px!important; }
+  .keyboard-sheet { position:fixed; left:8px; right:8px; bottom:8px; z-index:25; padding:12px;
+    color:var(--text); background:var(--glass-strong); border:1px solid var(--stroke); border-radius:24px;
+    box-shadow:0 20px 50px var(--shadow); backdrop-filter:blur(30px) saturate(1.4);
+    -webkit-backdrop-filter:blur(30px) saturate(1.4); max-height:68vh; overflow-y:auto;
+    overscroll-behavior:contain; animation:keyboard-in .2s ease both; }
+  @keyframes keyboard-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+  .keyboard-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:7px; }
+  .keyboard-title { font-size:14px; font-weight:650; }
+  .keyboard-subtitle { margin-left:8px; color:var(--muted); font-size:10px; font-weight:400; }
+  .kbd-note { margin-bottom:9px; color:var(--muted); font-size:10px; line-height:1.6; }
+  .kbd-rows { display:flex; flex-direction:column; gap:6px; }
+  .kbd-row { display:flex; gap:5px; width:100%; }
+  .kbd-key { flex:1; min-width:0; height:43px; padding:0 2px; border:1px solid var(--stroke); border-radius:10px;
+    background:var(--control); color:var(--text); font-size:16px; font-weight:550; box-shadow:inset 0 1px 0 var(--stroke);
+    touch-action:none; transition:transform .1s ease,background .12s ease; }
+  .kbd-key:active { transform:scale(.93); background:var(--accent); color:var(--accent-ink); }
+  .kbd-key.kbd-special { flex:1.35; color:var(--muted); font-size:12px; }
+  .kbd-key.kbd-space { flex:5; }
+  .kbd-key.kbd-active { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  .hk-section { padding:9px 0; border-bottom:1px solid var(--stroke); }
+  .hk-section:last-child { border-bottom:0; }
+  .hk-section-title { margin-bottom:8px; color:var(--muted); font-size:11px; font-weight:600; }
+  .hk-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:7px; }
+  .hk-item { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px; padding:6px;
+    background:var(--control); border:1px solid var(--stroke); border-radius:14px; }
+  .hk-item .hk-trigger { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border-radius:9px; }
+  .hk-item.managing .hk-trigger { color:var(--danger); border-style:dashed; }
+  .hk-float-toggle { padding:5px 7px; font-size:10px; white-space:nowrap; border-radius:9px; }
+  .hk-base-list { display:flex; flex-wrap:wrap; gap:6px; }
+  .hk-base-toggle { border-radius:11px; }
+  .hk-toolbar { display:flex; gap:7px; margin-top:9px; }
+  .hk-help { margin-top:8px; color:var(--muted); font-size:10px; line-height:1.6; }
+  @media (max-height:500px) { .kbd-key { height:35px; } .kbd-note { display:none; }
+    .keyboard-sheet { max-height:74vh; padding:9px 12px; } .keyboard-head { margin-bottom:6px; } }
+  @media (prefers-reduced-motion:reduce) {
+    *,*::before,*::after { animation:none!important; transition:none!important; }
+  }
+</style>
+</head>
+<body>
+<div class="bar" id="topbar">
+  <span id="wsStatus" class="err">WS:未连接</span>
+  <button class="btn" id="editBtn" onclick="toggleEditButtons()">布局</button>
+  <button class="btn" id="delFloatBtn" style="display:none" onclick="deleteSelectedFloat()">删键</button>
+  <button class="btn" id="hkBtn" data-panel-toggle="hkBar" aria-expanded="false" onclick="toggleHk()">热键</button>
+  <button class="btn" id="kbdBtn" data-panel-toggle="kbdBar" aria-expanded="false" onclick="toggleKbd()">键盘</button>
+  <button class="btn" id="panelBtn" data-panel-toggle="panel" aria-expanded="false" onclick="togglePanel()">面板</button>
+  <span id="ipRow">
+    <input id="ip" placeholder="电脑IP">
+    <button class="btn" onclick="connect()">连接</button>
+  </span>
+</div>
+
+<div id="panel" class="dropdown" style="display:none">
+  <button id="modeBtn" class="wide-btn primary-btn" onclick="cycleMode()">模式:视觉(摄像头)</button>
+
+  <div class="appearance-row">
+    <div class="section-heading"><span>外观主题</span><span id="themeName">午夜蓝</span></div>
+    <div id="themeList" class="theme-list" role="group" aria-label="主题颜色"></div>
+  </div>
+
+  <button class="sec-toggle" onclick="toggleSec('params')">▼ 参数调整（实时生效，自动记忆）</button>
+  <div id="params">
+    <div class="p-row" id="row_pad">
+      <div class="lbl"><span>触摸板灵敏度（滑动模式）</span><span class="val" id="v_pad">2.5</span></div>
+      <input type="range" id="p_pad" min="0.5" max="10" step="0.1" value="2.5">
+    </div>
+    <div class="p-row" id="row_air">
+      <div class="lbl"><span>飞鼠灵敏度（px/°，姿态模式）</span><span class="val" id="v_air">25</span></div>
+      <input type="range" id="p_air" min="5" max="100" step="5" value="25">
+    </div>
+    <div class="p-row" id="row_direction">
+      <div class="lbl"><span>触摸板方向</span><span class="val" id="v_direction">正向 · 0°</span></div>
+      <div class="segmented" id="directionSegments">
+        <button type="button" data-direction="0" onclick="setTouchDirection(0)">正向</button>
+        <button type="button" data-direction="1" onclick="setTouchDirection(1)">右横 90°</button>
+        <button type="button" data-direction="2" onclick="setTouchDirection(2)">反向 180°</button>
+        <button type="button" data-direction="3" onclick="setTouchDirection(3)">左横 270°</button>
+      </div>
+      <div class="control-note">按握持方向选择，设置会自动记忆</div>
+    </div>
+    <div class="p-row" id="row_game">
+      <div class="lbl"><span>游戏兼容模式（全屏游戏光标不动时开启）</span><input type="checkbox" id="p_game" style="width:auto;"></div>
+    </div>
+  </div>
+
+  <button class="sec-toggle" onclick="toggleSec('gestureHelp')">▼ 手势说明</button>
+  <div id="gestureHelp" style="display:none"></div>
+
+  <button class="sec-toggle" onclick="toggleSec('diag')">▼ 诊断信息</button>
+  <div id="diag" class="diag" style="display:none">
+    <div class="row"><span>位移增量 dx/dy</span><span class="val" id="moveVal">-</span></div>
+    <div class="row"><span>姿态 α/β/γ（度）</span><span class="val" id="oriVal">-</span></div>
+    <div class="row"><span>偏差角 °（飞鼠）</span><span class="val" id="devVal">-</span></div>
+    <div class="row"><span>已发消息</span><span class="val" id="sentCnt">0</span></div>
+    <div class="row"><span>发送频率 Hz</span><span class="val" id="sendHz">-</span></div>
+    <div class="row"><span>最后触摸</span><span class="val" id="lastTouch">-</span></div>
+    <div id="log"></div>
+  </div>
+</div>
+
+<button id="enableBtn" onclick="onEnableBtn()">启用姿态传感器</button>
+<div id="touchArea">
+  <div id="touchDirectionTexture" data-direction="0" aria-hidden="true">
+    <svg viewBox="0 0 240 240" width="240" height="240" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M120 156V48" fill="none"/>
+      <path d="M87 83l33-35 33 35" fill="none"/>
+      <path d="M68 174h38M134 174h38" fill="none" opacity=".65"/>
+      <path d="M48 194v-22M192 194v-22" fill="none" opacity=".38"/>
+      <circle cx="120" cy="194" r="5" fill="currentColor" stroke="none" opacity=".75"/>
+    </svg>
+  </div>
+</div>
+<button id="airLiftBtn" class="float-btn lift-btn" aria-pressed="false" aria-label="按住暂停鼠标移动" title="按住暂停移动，松开继续">暂停移动</button>
+<button id="btnLeft" class="float-btn">左键</button>
+<button id="btnRight" class="float-btn">右键</button>
+<button id="btnMiddle" class="float-btn">中键</button>
+<div id="kbdBar" class="keyboard-sheet" style="display:none" role="dialog" aria-label="实时蓝牙键盘">
+  <div class="keyboard-head">
+    <div><span class="keyboard-title">实时键盘</span><span class="keyboard-subtitle">每按一键立即发送，不经过手机输入法</span></div>
+    <button class="btn" id="kbdClose" type="button" aria-label="收起实时键盘">收起</button>
+  </div>
+  <div class="kbd-note">中文：先将电脑切到中文输入法，再按字母键输入拼音，并在电脑上选择候选。符号采用美式键盘布局。</div>
+  <div id="kbdRows" class="kbd-rows"></div>
+</div>
+<div id="hkBar" class="dropdown" style="display:none">
+  <div class="hk-section">
+    <div class="hk-section-title">悬浮鼠标键 · 控制是否在触摸区显示</div>
+    <div id="baseList" class="hk-base-list"></div>
+  </div>
+  <div class="hk-section">
+    <div class="hk-section-title">自定义热键 · 点按名称立即执行</div>
+    <div id="hkList" class="hk-grid"></div>
+    <div class="hk-toolbar">
+      <button class="btn" id="hkAddBtn">＋添加热键</button>
+      <button class="btn" id="hkManage">管理热键</button>
+    </div>
+    <div id="hkManageHint" class="hk-help"></div>
+  </div>
+  <div id="hkForm" style="display:none;margin-top:8px;border-top:1px solid var(--stroke);padding-top:10px;">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+      <input id="hkName" placeholder="名称(可空)" style="width:90px;padding:6px;font-size:13px;">
+      <label style="font-size:13px;color:var(--muted);"><input type="checkbox" id="hkCtrl">Ctrl</label>
+      <label style="font-size:13px;color:var(--muted);"><input type="checkbox" id="hkShift">Shift</label>
+      <label style="font-size:13px;color:var(--muted);"><input type="checkbox" id="hkAlt">Alt</label>
+      <label style="font-size:13px;color:var(--muted);"><input type="checkbox" id="hkWin">Win</label>
+      <input id="hkKey" placeholder="键: c/enter/f5" style="width:110px;padding:6px;font-size:13px;">
+      <button class="btn" id="hkSave">保存热键</button>
+      <button class="btn" id="hkCancel">取消</button>
+    </div>
+  </div>
+</div>
+<div id="hint"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let ws = null, sentCount = 0;
+let dxAcc = 0, dyAcc = 0, lastSend = 0;
+
+// 主题只改变视觉，不影响输入通道；系统状态栏同步主题，浅色主题使用深色图标。
+const THEMES = [
+  { id:'midnight', name:'午夜蓝', swatch:'#8FB8FF', swatch2:'#42639A', bar:'#101827', light:false },
+  { id:'graphite', name:'石墨黑', swatch:'#E0E2E6', swatch2:'#62666D', bar:'#17181B', light:false },
+  { id:'sage', name:'鼠尾草', swatch:'#A8D8BE', swatch2:'#426D5A', bar:'#12221C', light:false },
+  { id:'violet', name:'鸢尾紫', swatch:'#D0BDF7', swatch2:'#6C508F', bar:'#21182E', light:false },
+  { id:'porcelain', name:'月光白', swatch:'#F8FAFC', swatch2:'#8EA6BA', bar:'#F4F6F8', light:true }
+];
+let activeTheme = 'midnight';
+function applyTheme(id, persist = true) {
+  const theme = THEMES.find(t => t.id === id) || THEMES[0];
+  activeTheme = theme.id;
+  document.body.dataset.theme = theme.id;
+  $('themeName').textContent = theme.name;
+  const list = $('themeList');
+  for (let i = 0; i < list.children.length; i++) {
+    const selected = list.children[i].themeId === theme.id;
+    list.children[i].className = 'theme-swatch' + (selected ? ' selected' : '');
+    list.children[i].setAttribute('aria-pressed', selected ? 'true' : 'false');
+  }
+  if (persist) { try { localStorage.setItem('pm_theme', theme.id); } catch(e) {} }
+  if (window.BT && typeof window.BT.setSystemBars === 'function') window.BT.setSystemBars(theme.bar, theme.light);
+}
+function initThemes() {
+  const list = $('themeList');
+  list.innerHTML = '';
+  THEMES.forEach(theme => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'theme-swatch'; b.themeId = theme.id;
+    b.title = theme.name; b.setAttribute('aria-label', '使用' + theme.name + '主题');
+    b.style.background = 'linear-gradient(135deg,' + theme.swatch + ',' + theme.swatch2 + ')';
+    b.addEventListener('click', () => applyTheme(theme.id));
+    list.appendChild(b);
+  });
+  let saved = 'midnight';
+  try { saved = localStorage.getItem('pm_theme') || 'midnight'; } catch(e) {}
+  applyTheme(saved, false);
+}
+initThemes();
+
+// ============ 可调参数（实时生效 + localStorage 记忆） ============
+const P = {
+  padSens: 2.5,    // 触摸板灵敏度（直接位移映射系数）
+  airSens: 25,     // 飞鼠灵敏度（每度偏差角映射的光标像素）
+  airSmooth: 0.3,  // 飞鼠一阶低通平滑系数（固定值，简单轻量）
+  btnSize: 48,     // 悬浮按钮默认尺寸(px)；单个大小在布局编辑中选中后捏合调整
+  gameAbs: false,  // 游戏兼容模式：位移附带 abs:1，服务端改用 SetCursorPos 绝对定位
+};
+
+const TOUCH_DIRECTIONS = [
+  { name:'正向 · 0°' }, { name:'右横 · 90°' },
+  { name:'反向 · 180°' }, { name:'左横 · 270°' }
+];
+let touchDirection = 0;
+function setTouchDirection(index, persist = true) {
+  touchDirection = ((parseInt(index) % 4) + 4) % 4;
+  if (isNaN(touchDirection)) touchDirection = 0;
+  $('v_direction').textContent = TOUCH_DIRECTIONS[touchDirection].name;
+  const texture = $('touchDirectionTexture');
+  texture.dataset.direction = String(touchDirection);
+  texture.style.transform = 'translate(-50%,-50%) rotate(' + (touchDirection * 90) + 'deg)';
+  const segments = $('directionSegments').children;
+  for (let i = 0; i < segments.length; i++) {
+    const selected = parseInt(segments[i].dataset.direction) === touchDirection;
+    segments[i].className = selected ? 'selected' : '';
+    segments[i].setAttribute('aria-pressed', selected ? 'true' : 'false');
+  }
+  if (persist) { try { localStorage.setItem('pm_touch_direction', String(touchDirection)); } catch(e) {} }
+}
+function mapTouchDelta(dx, dy) {
+  if (touchDirection === 1) return [-dy, dx];
+  if (touchDirection === 2) return [-dx, -dy];
+  if (touchDirection === 3) return [dy, -dx];
+  return [dx, dy];
+}
+try { setTouchDirection(parseInt(localStorage.getItem('pm_touch_direction') || '0'), false); } catch(e) { setTouchDirection(0, false); }
+
+function bindParam(id, key, fmt) {
+  const el = $('p_' + id);
+  let saved = null;
+  try { saved = localStorage.getItem('pm_' + key); } catch(e) {}
+  if (saved !== null) {
+    P[key] = parseFloat(saved);
+    el.value = saved;
+    $('v_' + id).textContent = fmt ? fmt(P[key]) : P[key];
+  }
+  el.addEventListener('input', () => {
+    P[key] = parseFloat(el.value);
+    $('v_' + id).textContent = fmt ? fmt(P[key]) : P[key];
+    try { localStorage.setItem('pm_' + key, el.value); } catch(e) {}
+  });
+}
+bindParam('pad', 'padSens', v => v.toFixed(1));
+bindParam('air', 'airSens');
+
+// 游戏兼容模式开关（自动记忆）：开启后所有位移消息带 abs:1
+$('p_game').checked = P.gameAbs;
+try { P.gameAbs = localStorage.getItem('pm_gameAbs') === '1'; $('p_game').checked = P.gameAbs; } catch(e) {}
+$('p_game').addEventListener('change', () => {
+  P.gameAbs = $('p_game').checked;
+  try { localStorage.setItem('pm_gameAbs', P.gameAbs ? '1' : '0'); } catch(e) {}
+  $('lastTouch').textContent = P.gameAbs ? '游戏兼容模式已开启（位移改绝对定位）' : '游戏兼容模式已关闭';
+});
+
+function toggleSec(id) {
+  // 详细区互斥展开：同时只开一个，面板整体不滚动，顶部模式按钮不被顶走
+  const el = $(id);
+  const show = el.style.display === 'none';
+  ['params','gestureHelp','diag'].forEach(x => { $(x).style.display = 'none'; });
+  el.style.display = show ? 'block' : 'none';
+}
+
+// 下拉栏统一定位在顶栏下沿（顶栏可能换行或横屏变矮，动态取高度）
+function positionDropdowns() {
+  const bar = $('topbar');
+  const top = (bar && bar.offsetHeight) || 40;
+  $('touchArea').style.top = top + 'px';
+  ['panel','hkBar'].forEach(id => {
+    const el = $(id);
+    if (el.style.display && el.style.display !== 'none') el.style.top = top + 'px';
+  });
+}
+
+function isPanelVisible(id) {
+  const display = $(id).style.display;
+  return display === 'block' || display === 'flex';
+}
+function anyPanelOpen() {
+  return ['panel','hkBar','kbdBar'].some(isPanelVisible);
+}
+function syncPanelButtons() {
+  [['panel','panelBtn'],['hkBar','hkBtn'],['kbdBar','kbdBtn']].forEach(pair => {
+    $(pair[1]).setAttribute('aria-expanded', isPanelVisible(pair[0]) ? 'true' : 'false');
+  });
+}
+function closeAllPanels() {
+  const wasKbdOpen = kbdOpen;
+  ['panel','hkBar','kbdBar'].forEach(id => { $(id).style.display = 'none'; });
+  kbdOpen = false;
+  if (wasKbdOpen) freezeUntil = performance.now() + 250;
+  syncPanelButtons();
+  refreshFloatVisibility();
+}
+function toggleExclusivePanel(id, display) {
+  const show = !isPanelVisible(id);
+  closeAllPanels();
+  if (show) {
+    $(id).style.display = display;
+    if (id === 'kbdBar') kbdOpen = true;
+  }
+  syncPanelButtons();
+  refreshFloatVisibility();
+  positionDropdowns();
+  return show;
+}
+function handleOutsidePanelEvent(e) {
+  if (!anyPanelOpen()) return false;
+  const target = e.target;
+  if (target && typeof target.closest === 'function' &&
+      (target.closest('.dropdown') || target.closest('.keyboard-sheet') || target.closest('[data-panel-toggle]'))) return false;
+  closeAllPanels();
+  return true;
+}
+
+// 面板、热键和键盘共用同一互斥状态机。
+function togglePanel() { toggleExclusivePanel('panel', 'block'); }
+
+function log(msg) {
+  const logEl = $('log');
+  const d = document.createElement('div');
+  d.textContent = new Date().toLocaleTimeString() + ' ' + msg;
+  logEl.insertBefore(d, logEl.firstChild);
+  while (logEl.children.length > 20) logEl.removeChild(logEl.lastChild);
+}
+
+function send(obj) {
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify(obj));
+    sentCount++;
+    $('sentCnt').textContent = sentCount;
+    // 实时发送频率统计（诊断面板）
+    sendHzCount++;
+    const now = performance.now();
+    if (now - sendHzTime >= 1000) {
+      $('sendHz').textContent = Math.round(sendHzCount * 1000 / (now - sendHzTime));
+      sendHzCount = 0; sendHzTime = now;
+    }
+  }
+}
+let sendHzCount = 0, sendHzTime = 0;
+
+function connect() {
+  const ip = $('ip').value.trim();
+  if (!ip) { log('请填电脑IP'); return; }
+  if (ws) { try { ws.close(); } catch(e){} ws = null; }
+  try {
+    ws = new WebSocket('wss://' + ip + ':8767');
+    ws.onopen = () => { $('wsStatus').textContent = 'WS:已连接'; $('wsStatus').className = 'ok'; log('WS连接成功'); };
+    ws.onclose = () => { $('wsStatus').textContent = 'WS:已断开'; $('wsStatus').className = 'err'; ws = null; log('WS断开'); };
+    ws.onerror = () => { $('wsStatus').textContent = 'WS:失败'; $('wsStatus').className = 'err'; log('WS错误'); };
+  } catch(e) { log('WS异常:' + e.message); }
+}
+
+// ============ 模式（触摸板 / 飞鼠） ============
+let mode = 'trackpad';  // 默认触摸板模式
+
+const HINTS = {
+  trackpad: '单指:滑动=移动 轻点=左键 双击后拖动=拖动<br>双指:轻点=右键 上下滑=滚轮 左右滑=水平滚动 捏合=缩放<br>三指:轻点=中键 左右滑=切换窗口 上滑=任务视图 下滑=显示桌面',
+  air: '像激光笔一样握持手机指向屏幕，切入飞鼠即可控制<br>左右转动=水平移动 前后俯仰=垂直移动<br>按住「暂停移动」=光标静止，可调整握持姿势；松开后无跳变<br>点击/拖动请用悬浮左/右/中键 双指上下滑动=滚轮'
+};
+const HELPS = {
+  trackpad: '<b>单指滑动</b>=移动鼠标 <b>轻点</b>=左键 <b>快速双击</b>=双击<br>' +
+    '<b>双击后按住拖动</b>（第二次按下不要抬起）=左键拖动<br>' +
+    '<b>双指轻点</b>=右键 <b>双指上下滑</b>=垂直滚轮 <b>双指左右滑</b>=水平滚动<br>' +
+    '<b>双指捏合/张开</b>=缩放（Ctrl+滚轮，网页/图片/文档通用）<br>' +
+    '<b>三指轻点</b>=中键 <b>三指左右滑</b>=Alt+Tab 切换窗口<br>' +
+    '<b>三指上滑</b>=Win+Tab 任务视图 <b>三指下滑</b>=Win+D 显示桌面<br>' +
+    '横屏/竖屏均可操控：手指滑动方向即光标方向；工作区为磨砂触控面，无悬浮按钮与文字<br>' +
+    '<b>握持方向</b>：在参数区选择正向、右横、反向或左横，触摸位移会同步旋转并自动记忆',
+  air: '<b>直接使用</b>：切入飞鼠后自动读取当前姿态，无需任何前置操作<br>' +
+    '<b>指向</b>：左右转动=光标水平移动，前后俯仰=垂直移动；进入飞鼠时的握持方向作为起始方向<br>' +
+    '光标随姿态偏差移动，偏差越大移动越多；需要调整手腕时先按住“暂停移动”<br>' +
+    '<b>点击/拖动</b>请使用悬浮左/右/中键（工作区无点击/长按）<br>' +
+    '<b>暂停移动</b>：按住按钮时光标完全静止，可调整握持姿势；松开后从新姿态继续，不产生跳变<br>' +
+    '<b>双指上下滑动</b>=滚轮；触摸期间姿态位移自动冻结（滚轮不漂移）<br>' +
+    '若方向不符合当前握持姿势：退出飞鼠后重新进入，会自动采用新的起始姿态'
+};
+
+const MODES = ['trackpad', 'air'];
+const MODE_NAMES = { trackpad: '模式:触摸板(滑动)', air: '模式:飞鼠(姿态)' };
+
+function setMode(m) {
+  if (MODES.indexOf(m) < 0) m = 'trackpad';  // 未知/已移除模式回退触摸板
+  // 切换前释放可能按住的键，重置触摸与冻结状态
+  if (dragHold) { send({ btn: null }); dragHold = null; }
+  releaseFloatButtons();
+  resetTouch();
+  mode = m;
+  document.body.dataset.mode = m;
+  dxAcc = 0; dyAcc = 0;
+  $('modeBtn').textContent = MODE_NAMES[m];
+  $('hint').innerHTML = HINTS[m];
+  $('hint').style.display = m === 'air' ? 'block' : 'none';  // 触摸板工作区不保留任何文字
+  $('gestureHelp').innerHTML = HELPS[m];
+  // 参数区只显示当前模式相关项
+  $('row_pad').style.display = m === 'trackpad' ? 'block' : 'none';
+  $('row_air').style.display = m === 'air' ? 'block' : 'none';
+  $('row_direction').style.display = m === 'trackpad' ? 'block' : 'none';
+  if (m === 'air') {
+    resetAirTracking();
+    $('enableBtn').textContent = '启用姿态传感器';
+    $('enableBtn').style.display = orientListening ? 'none' : 'block';
+    startOrient();  // 已授权平台直接生效；iOS 首次需点按钮授权
+  } else {
+    stopOrient();
+    $('enableBtn').style.display = 'none';
+  }
+  refreshFloatVisibility();
+  try { localStorage.setItem('pm_mode', m); } catch(e) {}
+  log('切换模式:' + m);
+}
+function cycleMode() {
+  setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length]);
+}
+
+// 启动按钮仅用于飞鼠模式：请求姿态传感器权限（iOS）
+function onEnableBtn() { enableOrientation(); }
+
+// ============ 姿态传感器管理（飞鼠模式） ============
+let orientListening = false;
+function enableOrientation() {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission().then(r => {
+        log('姿态权限:' + r);
+        if (r === 'granted') startOrient();
+      }).catch(e => log('姿态权限异常:' + e.message));
+    } else { startOrient(); }
+  } catch(e) { log('姿态启用异常:' + e.message); }
+}
+function startOrient() {
+  if (orientListening) { $('enableBtn').style.display = 'none'; return; }
+  window.addEventListener('deviceorientation', onOrientation);
+  orientListening = true;
+  $('enableBtn').style.display = 'none';
+  log('姿态监听已启动');
+}
+function stopOrient() {
+  if (!orientListening) return;
+  window.removeEventListener('deviceorientation', onOrientation);
+  orientListening = false;
+}
+
+function flushMove() {
+  const now = performance.now();
+  // 发送节流 16ms（约60Hz）：与主流显示器刷新率匹配，指针轨迹更顺滑
+  if (now - lastSend >= 16) {
+    lastSend = now;
+    const dx = Math.round(dxAcc), dy = Math.round(dyAcc);
+    if (dx !== 0 || dy !== 0) {
+      const msg = { dx: dx, dy: dy };
+      if (P.gameAbs) msg.abs = 1;  // 游戏兼容模式：绝对定位
+      send(msg);
+      $('moveVal').textContent = dx + '/' + dy;
+    }
+    dxAcc = 0; dyAcc = 0;
+  }
+}
+
+// ============ 飞鼠模式（跟踪手机长轴指向向量，重力基准 + 自动起始姿态） ============
+// 核心：手机长轴(y,顶部)在地球系的方向向量 v = R·(0,1,0) = (-sinα·cosβ, cosα·cosβ, sinβ)
+// 该向量与滚转角γ无关（绕自身长轴旋转不改变指向），天然解决“转手机鼠标也动”
+// 每次进入飞鼠后，首个有效姿态自动成为起始方向，无需用户手动操作。
+// 映射：devX = v 相对起始竖直平面的方位偏差角(atan2)，devY = 俯仰角偏差（抬头=光标上移）
+const AIR_DEAD = 0.6;  // 偏差角死区(°)，防手抖
+let lastAlpha = null, lastBeta = null, lastGamma = null;
+let poseActive = false;         // 是否已取得本次飞鼠会话的首个有效姿态
+let baseHX = 0, baseHY = 1;    // 起始方向：长轴水平指向单位向量
+let baseSX = 1, baseSY = 0;    // 起始 xz 平面的水平法线（右侧为正）
+let basePitch = 0;             // 起始俯仰角(°)
+let lastDevX = 0;              // 近朝天时方位角保持值
+let poseVirX = 0, poseVirY = 0, poseSentX = 0, poseSentY = 0;
+let airLifted = false;
+
+function resetAirTracking() {
+  poseActive = false;
+  lastDevX = 0;
+  poseVirX = 0; poseVirY = 0; poseSentX = 0; poseSentY = 0;
+  dxAcc = 0; dyAcc = 0;
+}
+
+// 首个有效传感器样本自动建立起始方向；姿态过于竖直时等待下一样本。
+function beginAirTracking(alpha, beta) {
+  const a = alpha * Math.PI / 180, b = beta * Math.PI / 180;
+  const hx = -Math.sin(a) * Math.cos(b), hy = Math.cos(a) * Math.cos(b);
+  const hLen = Math.hypot(hx, hy);
+  if (hLen < 0.15) return false;
+  baseHX = hx / hLen; baseHY = hy / hLen;
+  baseSX = baseHY; baseSY = -baseHX;
+  basePitch = Math.asin(Math.max(-1, Math.min(1, Math.sin(b)))) * 180 / Math.PI;
+  lastDevX = 0;
+  poseVirX = 0; poseVirY = 0; poseSentX = 0; poseSentY = 0;
+  poseActive = true;
+  $('lastTouch').textContent = '飞鼠已就绪，可直接控制';
+  log('飞鼠已自动就绪');
+  return true;
+}
+
+function onOrientation(e) {
+  lastAlpha = e.alpha; lastBeta = e.beta; lastGamma = e.gamma;
+  $('oriVal').textContent = (e.alpha==null?'-':e.alpha.toFixed(1)) + '/' + (e.beta==null?'-':e.beta.toFixed(1)) + '/' + (e.gamma==null?'-':e.gamma.toFixed(1));
+  if (mode !== 'air' || e.alpha == null || e.beta == null) return;
+  if (!poseActive && !beginAirTracking(e.alpha, e.beta)) return;
+  // 长轴指向向量（与γ滚转无关）
+  const a = e.alpha * Math.PI / 180, b = e.beta * Math.PI / 180;
+  const vx = -Math.sin(a) * Math.cos(b), vy = Math.cos(a) * Math.cos(b), vz = Math.sin(b);
+  const hLen = Math.hypot(vx, vy);
+  let devX;
+  if (hLen < 0.1) {
+    devX = lastDevX;  // 手机头近朝天/朝地：方位角无意义，保持上次值避免跳变
+  } else {
+    devX = Math.atan2(vx * baseSX + vy * baseSY, vx * baseHX + vy * baseHY) * 180 / Math.PI;
+    lastDevX = devX;
+  }
+  const pitch = Math.asin(Math.max(-1, Math.min(1, vz))) * 180 / Math.PI;
+  let devY = -(pitch - basePitch);  // 抬头=光标上移(dy为负)
+  // 死区
+  if (Math.abs(devX) < AIR_DEAD) devX = 0;
+  if (Math.abs(devY) < AIR_DEAD) devY = 0;
+  $('devVal').textContent = devX.toFixed(1) + '/' + devY.toFixed(1);
+  const targetX = devX * P.airSens, targetY = devY * P.airSens;
+  if (airLifted) {
+    // 暂停期间直接追踪最新姿态，不输出也不累积低通余量；松开后不会继续逼近旧目标。
+    poseVirX = targetX; poseVirY = targetY;
+    poseSentX = Math.round(targetX); poseSentY = Math.round(targetY);
+    dxAcc = 0; dyAcc = 0;
+    return;
+  }
+  // 正常控制时使用一阶低通平滑；方向已含在向量公式中。
+  poseVirX += (targetX - poseVirX) * P.airSmooth;
+  poseVirY += (targetY - poseVirY) * P.airSmooth;
+  if (inputFrozen()) {
+    // 冻结时静默跟随目标：点击/抖动不移动光标，解冻后也无跳变
+    poseSentX = Math.round(poseVirX); poseSentY = Math.round(poseVirY);
+    return;
+  }
+  const ix = Math.round(poseVirX), iy = Math.round(poseVirY);
+  const ddx = ix - poseSentX, ddy = iy - poseSentY;
+  if (ddx !== 0 || ddy !== 0) {
+    poseSentX = ix; poseSentY = iy;
+    dxAcc += ddx; dyAcc += ddy;
+    flushMove();
+  }
+}
+
+// ============ 触控状态机（各模式共用事件入口，按模式分派手势） ============
+const TAP_MAX = 300;      // 轻点最长时长(ms)
+const LONG_PRESS = 500;   // 视觉模式长按时长(ms)
+const DOUBLE_TAP = 300;   // 双击间隔(ms)
+let touching = false;           // 是否有手指按着
+let maxTouches = 0;             // 本次手势期间的最大手指数
+let touchStartTime = 0;
+let longPressTimer = null;
+let lastTX = 0, lastTY = 0;     // 单指基准
+let last2X = 0, last2Y = 0;     // 双指中心基准
+let lastDist = 0;               // 双指间距
+let last3X = 0, last3Y = 0;     // 三指中心基准
+let moveDist = 0, touchMoved = false;
+let dragHold = null;            // null | 'left' | 'right'：已按住的鼠标键
+let freezeUntil = 0;            // 视觉冻结截止时间戳
+let lastTapTime = 0;            // 上次单指轻点时间（双击/双击拖动判定）
+let possibleDrag = false;       // 触摸板：第二次按下，等待移动进入拖动
+let gestureLock = null;         // 双指手势互斥锁：null|'vscroll'|'hscroll'|'zoom'
+let scrollAcc = 0, hAcc = 0, zoomAcc = 0, panAccX = 0, panAccY = 0, zoomStep = 0;
+let threeFired = false;         // 三指滑动快捷键每次手势只触发一次
+
+function setAirLifted(active) {
+  airLifted = !!active;
+  const el = $('airLiftBtn');
+  if (el) {
+    el.className = 'float-btn lift-btn' + (airLifted ? ' is-held' : '');
+    el.setAttribute('aria-pressed', airLifted ? 'true' : 'false');
+  }
+  // 暂停期间持续吸收姿态目标；按下和松开都不产生补偿性跳变。
+  poseSentX = Math.round(poseVirX); poseSentY = Math.round(poseVirY);
+  if (airLifted) { dxAcc = 0; dyAcc = 0; }
+}
+
+function inputFrozen() {
+  if (airLifted) return true;   // 按住“暂停移动”：光标位移完全暂停
+  if (kbdOpen) return true;   // 键盘输入条展开：禁用飞鼠位移
+  if (dragHold) return false;   // 长按拖动中恢复位移输出
+  return touching || performance.now() < freezeUntil;
+}
+
+function resetTouch() {
+  touching = false; maxTouches = 0; touchMoved = false; moveDist = 0;
+  possibleDrag = false; gestureLock = null; threeFired = false;
+  scrollAcc = 0; hAcc = 0; zoomAcc = 0; panAccX = 0; panAccY = 0; zoomStep = 0;
+  if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+}
+
+function isUI(e) {
+  const t = e.target;
+  if (!t || typeof t.closest !== 'function') return false;
+  return t.tagName === 'BUTTON' || t.tagName === 'INPUT' || !!t.closest('button') || !!t.closest('input') ||
+    !!t.closest('.dropdown') || !!t.closest('.keyboard-sheet');
+}
+
+function center(e, n) {
+  let x = 0, y = 0;
+  for (let i = 0; i < n; i++) { x += e.touches[i].clientX; y += e.touches[i].clientY; }
+  return { x: x / n, y: y / n };
+}
+
+function onTouchStart(e) {
+  if (isUI(e)) return;
+  e.preventDefault();
+  if (editButtons) {
+    // 布局编辑：工作区不执行鼠标手势；双指在屏幕任意位置捏合缩放选中按钮
+    if (e.touches.length >= 2 && selectedBtn) {
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      workPinch = { startDist: Math.max(10, d), startSize: btnSizes[selectedBtn] || P.btnSize };
+    }
+    return;
+  }
+  touching = true;
+  if (maxTouches === 0) {
+    // 新手势开始
+    touchStartTime = performance.now();
+    touchMoved = false; moveDist = 0; threeFired = false;
+    gestureLock = null;
+    scrollAcc = 0; hAcc = 0; zoomAcc = 0; panAccX = 0; panAccY = 0; zoomStep = 0;
+  }
+  if (e.touches.length > maxTouches) maxTouches = e.touches.length;
+
+  if (e.touches.length >= 1) { lastTX = e.touches[0].clientX; lastTY = e.touches[0].clientY; }
+  if (e.touches.length >= 2) {
+    const c = center(e, 2); last2X = c.x; last2Y = c.y;
+    lastDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  }
+  if (e.touches.length >= 3) { const c = center(e, 3); last3X = c.x; last3Y = c.y; }
+
+  // 触摸板：双击后第二次按下 -> 若随后移动则进入左键拖动
+  if (mode === 'trackpad' && e.touches.length === 1) {
+    possibleDrag = lastTapTime > 0 && (performance.now() - lastTapTime < DOUBLE_TAP);
+  }
+
+}
+
+function onTouchMove(e) {
+  if (isUI(e)) return;
+  e.preventDefault();
+  if (editButtons) {
+    if (workPinch && selectedBtn && e.touches.length >= 2) {
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      const ns = Math.round(Math.max(24, Math.min(160, workPinch.startSize * d / workPinch.startDist)));
+      btnSizes[selectedBtn] = ns;
+      applyBtnSize();
+      $('lastTouch').textContent = '按钮大小 ' + ns + 'px';
+    }
+    return;
+  }
+  if (!e.touches.length) return;
+  const n = e.touches.length;
+  const t = e.touches[0];
+  const mx = t.clientX - lastTX, my = t.clientY - lastTY;
+  lastTX = t.clientX; lastTY = t.clientY;
+  moveDist += Math.abs(mx) + Math.abs(my);
+  if (moveDist > 12) touchMoved = true;
+
+  // ---- 单指 ----
+  if (n === 1) {
+    if (mode === 'trackpad') {
+      if (possibleDrag && !dragHold && touchMoved) {
+        dragHold = 'left'; possibleDrag = false;
+        send({ btn: 'left' });
+        $('lastTouch').textContent = '双击后拖动→左键按住';
+      }
+      const mappedDelta = mapTouchDelta(mx * P.padSens, my * P.padSens);
+      dxAcc += mappedDelta[0];
+      dyAcc += mappedDelta[1];
+      flushMove();
+    }
+    // 视觉模式：单指滑动不产生位移（位移来自摄像头），长按由定时器处理
+    return;
+  }
+
+  // ---- 双指 ----
+  if (n === 2) {
+    const c = center(e, 2);
+    const mdx = c.x - last2X, mdy = c.y - last2Y;
+    const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    const dDist = dist - lastDist;
+    last2X = c.x; last2Y = c.y; lastDist = dist;
+
+    if (mode === 'air') {
+      // 飞鼠：双指滑动 = 垂直滚轮（上滑=页面下滚），每 40px 一格
+      scrollAcc += mdy;
+      while (scrollAcc <= -40) { send({ scroll: 1 }); scrollAcc += 40; $('lastTouch').textContent = '双指上滑→滚轮↓'; }
+      while (scrollAcc >= 40) { send({ scroll: -1 }); scrollAcc -= 40; $('lastTouch').textContent = '双指下滑→滚轮↑'; }
+      return;
+    }
+
+    // 触摸板：双指手势互斥（垂直滚轮 / 水平滚动 / 捏合缩放）
+    if (!gestureLock) {
+      zoomAcc += Math.abs(dDist);
+      panAccX += mdx; panAccY += mdy;
+      if (zoomAcc > 15 && zoomAcc > Math.abs(panAccX) + Math.abs(panAccY)) gestureLock = 'zoom';
+      else if (Math.abs(panAccY) > 20 && Math.abs(panAccY) >= Math.abs(panAccX)) gestureLock = 'vscroll';
+      else if (Math.abs(panAccX) > 20) gestureLock = 'hscroll';
+    }
+    if (gestureLock === 'zoom') {
+      zoomStep += dDist;  // 张开=放大
+      while (zoomStep >= 30) { send({ zoom: 1 }); zoomStep -= 30; $('lastTouch').textContent = '张开→放大'; }
+      while (zoomStep <= -30) { send({ zoom: -1 }); zoomStep += 30; $('lastTouch').textContent = '捏合→缩小'; }
+    } else if (gestureLock === 'vscroll') {
+      scrollAcc += mdy;
+      while (scrollAcc <= -40) { send({ scroll: 1 }); scrollAcc += 40; $('lastTouch').textContent = '双指上滑→滚轮↓'; }
+      while (scrollAcc >= 40) { send({ scroll: -1 }); scrollAcc -= 40; $('lastTouch').textContent = '双指下滑→滚轮↑'; }
+    } else if (gestureLock === 'hscroll') {
+      hAcc += mdx;
+      while (hAcc >= 40) { send({ hscroll: 1 }); hAcc -= 40; $('lastTouch').textContent = '双指右滑→水平滚动→'; }
+      while (hAcc <= -40) { send({ hscroll: -1 }); hAcc += 40; $('lastTouch').textContent = '双指左滑→水平滚动←'; }
+    }
+    return;
+  }
+
+  // ---- 三指（触摸板：滑动快捷键） ----
+  if (n >= 3 && mode === 'trackpad') {
+    const c = center(e, 3);
+    const mdx = c.x - last3X, mdy = c.y - last3Y;
+    last3X = c.x; last3Y = c.y;
+    panAccX += mdx; panAccY += mdy;
+    if (!threeFired && (Math.abs(panAccX) > 60 || Math.abs(panAccY) > 60)) {
+      threeFired = true; touchMoved = true;
+      if (Math.abs(panAccX) >= Math.abs(panAccY)) {
+        send({ hotkey: 'alt_tab' });
+        $('lastTouch').textContent = '三指横滑→切换窗口';
+      } else if (panAccY < 0) {
+        send({ hotkey: 'win_tab' });
+        $('lastTouch').textContent = '三指上滑→任务视图';
+      } else {
+        send({ hotkey: 'win_d' });
+        $('lastTouch').textContent = '三指下滑→显示桌面';
+      }
+    }
+  }
+}
+
+function onTouchEnd(e) {
+  if (isUI(e)) return;
+  e.preventDefault();
+  if (editButtons) {
+    if (e.touches.length < 2) workPinch = null;
+    if (e.touches.length === 0 && selectedBtn) {
+      try { localStorage.setItem('pm_size_' + selectedBtn, String(btnSizes[selectedBtn] || P.btnSize)); } catch(err) {}
+    }
+    return;
+  }
+  if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+
+  // 部分手指抬起：只重置基准坐标，等全部抬起再做手势判定
+  if (e.touches.length > 0) {
+    lastTX = e.touches[0].clientX; lastTY = e.touches[0].clientY;
+    if (e.touches.length >= 2) {
+      const c = center(e, 2); last2X = c.x; last2Y = c.y;
+      lastDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    }
+    if (e.touches.length >= 3) { const c = center(e, 3); last3X = c.x; last3Y = c.y; }
+    return;
+  }
+
+  // 全部抬起，手势结束
+  const dur = performance.now() - touchStartTime;
+  touching = false;
+  freezeUntil = performance.now() + 250;  // 视觉：抬起后再冻结 250ms，防抖
+
+  if (dragHold) {
+    send({ btn: null });
+    $('lastTouch').textContent = '抬起→释放' + (dragHold === 'left' ? '左键' : '右键');
+    dragHold = null;
+  } else if (!touchMoved && dur < TAP_MAX && mode !== 'air') {
+    // 飞鼠模式：工作区轻点不发送任何点击（点击仅走悬浮按钮），双指滚轮不受影响
+    if (maxTouches === 1) {
+      send({ click: 'left' });
+      lastTapTime = performance.now();  // 供双击/双击拖动判定
+      $('lastTouch').textContent = '单指轻点→左键';
+    } else if (maxTouches === 2) {
+      send({ click: 'right' });
+      $('lastTouch').textContent = '双指轻点→右键';
+    } else if (maxTouches === 3) {
+      send({ click: 'middle' });
+      $('lastTouch').textContent = '三指轻点→中键';
+    }
+  }
+  maxTouches = 0;
+  possibleDrag = false;
+  gestureLock = null;
+}
+
+// ============ 悬浮鼠标键（位置可自定义，localStorage 记忆） ============
+// 按住=鼠标键按住（可拖动），短按=单击（最短按住50ms保证系统识别）；中键=原子点击
+// 按钮上的触摸被 isUI 排除在手势状态机外：不触发冻结，按住按钮时位移照常输出（拖动可用）
+const floatBtns = {};   // 屏上悬浮按钮 = 基础鼠标键（可删可加）+ 热键悬浮按钮
+const BASE_BTNS = { btnLeft: { key:'left', name:'左键' }, btnRight: { key:'right', name:'右键' }, btnMiddle: { key:'middle', name:'中键' } };
+let baseFloats = ['btnLeft','btnRight','btnMiddle'];   // 当前已悬浮的基础键 id（可增删，pm_basefloats 记忆）
+try { baseFloats = JSON.parse(localStorage.getItem('pm_basefloats')) || baseFloats; } catch(e) {}
+if (!Array.isArray(baseFloats)) baseFloats = ['btnLeft','btnRight','btnMiddle'];
+function saveBaseFloats() { try { localStorage.setItem('pm_basefloats', JSON.stringify(baseFloats)); } catch(e) {} }
+function defaultBtnPos(id) {
+  const W = window.innerWidth || 400, H = window.innerHeight || 800;
+  return { airLiftBtn: { x: 20, y: H-192 }, btnLeft: { x: W-80, y: H-180 }, btnRight: { x: W-80, y: H-236 }, btnMiddle: { x: W-148, y: H-180 } }[id];
+}
+const floatHold = {};       // id -> 按下时间戳
+const btnSizes = {};        // id -> 各按钮独立尺寸(px)
+let editButtons = false;
+let dragBtn = null;         // 布局编辑：单指拖动摆位
+let pinchBtn = null;        // 布局编辑：双指捏合调大小（按钮上）
+let selectedBtn = null;     // 布局编辑：点击选中的按钮 id（捏合缩放目标）
+let workPinch = null;       // 布局编辑：工作区双指捏合状态
+let kbdOpen = false;        // 键盘输入条展开中（冻结飞鼠/视觉位移）
+
+// 悬浮按钮显隐：飞鼠或布局编辑时显示；实时键盘覆盖期间暂时隐藏且不改变位置。
+function refreshFloatVisibility() {
+  const show = (editButtons || mode === 'air') && !kbdOpen;
+  for (const id in floatBtns) $(id).style.display = show ? 'block' : 'none';
+}
+
+function bindFloatBtn(id, defPos) {
+  const el = $(id);
+  let pos = null;
+  try { pos = JSON.parse(localStorage.getItem('pm_pos_' + id)); } catch(e) {}
+  if (!pos || typeof pos.x !== 'number') pos = defPos || { x: 16, y: 240 };
+  el.style.left = pos.x + 'px'; el.style.top = pos.y + 'px';
+  let sz = NaN;
+  try { sz = parseInt(localStorage.getItem('pm_size_' + id)); } catch(e) {}
+  btnSizes[id] = (sz >= 24 && sz <= 160) ? sz : (id === 'airLiftBtn' ? 64 : P.btnSize);
+  el.addEventListener('touchstart', e => onFloatDown(e, id), { passive:false });
+  el.addEventListener('touchmove', e => onFloatMove(e, id), { passive:false });
+  el.addEventListener('touchend', e => onFloatUp(e, id), { passive:false });
+  el.addEventListener('touchcancel', e => onFloatUp(e, id), { passive:false });
+  el.addEventListener('click', e => e.preventDefault());
+}
+
+function initFloatButtons() {
+  // 基础鼠标键按 baseFloats 入列；已删除的键若 DOM 残留则移除（键盘入口在顶栏）
+  for (const id in BASE_BTNS) {
+    if (baseFloats.indexOf(id) >= 0) floatBtns[id] = { key: BASE_BTNS[id].key };
+    else { const el = document.getElementById(id); if (el && el.remove) el.remove(); }
+  }
+  // 飞鼠“暂停移动”键不参与 HID 鼠标键列表，但同样支持布局拖动和捏合调大小。
+  floatBtns.airLiftBtn = { key:'lift', name:'暂停移动' };
+  for (const id in floatBtns) bindFloatBtn(id, defaultBtnPos(id));
+  applyBtnSize();
+  refreshFloatVisibility();
+}
+
+// 横竖屏旋转/窗口尺寸变化：悬浮按钮钳制回视口，下拉栏重新对齐顶栏
+function clampFloatButtons() {
+  const W = window.innerWidth || 400, H = window.innerHeight || 800;
+  for (const id in floatBtns) {
+    const el = $(id);
+    const s = btnSizes[id] || P.btnSize;
+    const x = Math.max(0, Math.min(W - s, parseInt(el.style.left) || 0));
+    const y = Math.max(0, Math.min(H - s, parseInt(el.style.top) || 0));
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+  }
+}
+function isNativeTextInputActive() {
+  const el = document.activeElement;
+  if (!el) return false;
+  if (el.tagName === 'TEXTAREA') return true;
+  return el.tagName === 'INPUT' && !/^(button|checkbox|radio|range)$/.test(el.type || 'text');
+}
+function handleViewportResize() {
+  // 某些系统即使 adjustNothing 仍可能发送 IME resize；此时不得钳制并重写用户摆位。
+  if (!kbdOpen && !isNativeTextInputActive()) clampFloatButtons();
+  positionDropdowns();
+}
+window.addEventListener('resize', handleViewportResize);
+window.addEventListener('orientationchange', () => setTimeout(handleViewportResize, 300));
+
+// 逐按钮应用各自尺寸（布局编辑中可双指捏合单独调整）
+function applyBtnSize() {
+  for (const id in floatBtns) {
+    const s = btnSizes[id] || P.btnSize;
+    const el = $(id);
+    el.style.width = s + 'px'; el.style.height = s + 'px';
+    el.style.fontSize = Math.max(10, Math.round(s / 4)) + 'px';
+  }
+}
+
+// ============ 实时蓝牙键盘（自定义按键，不唤起手机 IME，不缓存文本） ============
+const KBD_SHIFT_MAP = {
+  '1':'!', '2':'@', '3':'#', '4':'$', '5':'%', '6':'^', '7':'&', '8':'*', '9':'(', '0':')',
+  '-':'_', '=':'+', '[':'{', ']':'}', '\\':'|', ';':':', "'":'"', ',':'<', '.':'>', '/':'?', '`':'~'
+};
+const KBD_LETTER_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+const KBD_SYMBOL_ROWS = ['1234567890', ['-','=','[',']','\\',';',"'",',','.','/'], ['`','@','#','$','&','*','(',')']];
+let kbdShift = false, kbdSymbols = false;
+
+function kbdSendChar(ch) {
+  if (!kbdOpen || typeof ch !== 'string' || ch.length !== 1 || !/^[\x20-\x7E]$/.test(ch)) return false;
+  const accepted = send({ text: ch });
+  if (accepted) $('lastTouch').textContent = '已逐键发送 1 个字符';
+  return accepted;
+}
+function kbdNamedKey(name, label) {
+  if (!kbdOpen) return false;
+  const accepted = send({ key: name });
+  if (accepted) $('lastTouch').textContent = '已发送按键：' + label;
+  return accepted;
+}
+function makeLiveKey(label, action, className, ariaLabel) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'kbd-key' + (className ? ' ' + className : '');
+  b.textContent = label; b.keyAction = action;
+  b.setAttribute('aria-label', ariaLabel || label);
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    if (!kbdOpen) return;
+    if (action.type === 'char') {
+      const raw = action.value;
+      const ch = kbdShift ? (KBD_SHIFT_MAP[raw] || raw.toUpperCase()) : raw;
+      if (kbdSendChar(ch) && kbdShift) { kbdShift = false; renderLiveKeyboard(); }
+    } else if (action.type === 'key') {
+      kbdNamedKey(action.value, action.label);
+    } else if (action.type === 'shift') {
+      kbdShift = !kbdShift; renderLiveKeyboard();
+    } else if (action.type === 'page') {
+      kbdSymbols = !kbdSymbols; kbdShift = false; renderLiveKeyboard();
+    }
+  });
+  b.addEventListener('click', e => e.preventDefault());
+  return b;
+}
+function renderLiveKeyboard() {
+  const container = $('kbdRows');
+  container.innerHTML = '';
+  const rows = kbdSymbols ? KBD_SYMBOL_ROWS : KBD_LETTER_ROWS;
+  rows.forEach((source, rowIndex) => {
+    const chars = Array.isArray(source) ? source : source.split('');
+    const actions = chars.map(ch => ({ label: kbdShift ? (KBD_SHIFT_MAP[ch] || ch.toUpperCase()) : ch,
+      action: { type:'char', value:ch } }));
+    if (rowIndex === 2) {
+      actions.unshift({ label:'⇧', action:{type:'shift'}, className:'kbd-special' + (kbdShift ? ' kbd-active' : ''), aria:'Shift 大小写或符号切换' });
+      actions.push({ label:'⌫', action:{type:'key', value:'backspace', label:'退格'}, className:'kbd-special', aria:'退格' });
+    }
+    const row = document.createElement('div'); row.className = 'kbd-row';
+    actions.forEach(item => row.appendChild(makeLiveKey(item.label, item.action, item.className, item.aria)));
+    container.appendChild(row);
+  });
+  const bottom = document.createElement('div'); bottom.className = 'kbd-row';
+  bottom.appendChild(makeLiveKey(kbdSymbols ? 'ABC' : '123', {type:'page'}, 'kbd-special', '切换字母与数字符号'));
+  bottom.appendChild(makeLiveKey('空格', {type:'key', value:'space', label:'空格'}, 'kbd-space', '空格'));
+  bottom.appendChild(makeLiveKey('回车', {type:'key', value:'enter', label:'回车'}, 'kbd-special', '回车'));
+  container.appendChild(bottom);
+}
+function toggleKbd() {
+  const show = toggleExclusivePanel('kbdBar', 'block');
+  if (show) {
+    releaseFloatButtons();   // 打字前释放任何按住的鼠标键
+    kbdShift = false;
+    renderLiveKeyboard();
+    $('lastTouch').textContent = '实时键盘已开启：逐键发送，飞鼠位移暂停';
+  } else {
+    freezeUntil = performance.now() + 250;
+  }
+}
+$('kbdClose').addEventListener('click', toggleKbd);
+renderLiveKeyboard();
+
+// ============ 自定义热键（可添加/删除，localStorage 记忆） ============
+let hotkeys = [];
+let hkManaging = false;
+const HK_DEFAULTS = [
+  { name: '复制', combo: 'ctrl+c' },
+  { name: '粘贴', combo: 'ctrl+v' },
+  { name: '全选', combo: 'ctrl+a' },
+  { name: '撤销', combo: 'ctrl+z' },
+  { name: '剪切', combo: 'ctrl+x' }
+];
+try { hotkeys = JSON.parse(localStorage.getItem('pm_hotkeys')) || HK_DEFAULTS.slice(); } catch(e) { hotkeys = HK_DEFAULTS.slice(); }
+if (!Array.isArray(hotkeys)) hotkeys = HK_DEFAULTS.slice();
+
+function saveHotkeys() { try { localStorage.setItem('pm_hotkeys', JSON.stringify(hotkeys)); } catch(e) {} }
+
+// ---- 热键悬浮按钮：与左键一样参与布局（摆位/选中捏合调大小），点击发送组合键 ----
+let hkfloats = [];   // [{id,name,combo}]
+try { hkfloats = JSON.parse(localStorage.getItem('pm_hkfloats')) || []; } catch(e) {}
+if (!Array.isArray(hkfloats)) hkfloats = [];
+
+function saveHkFloats() { try { localStorage.setItem('pm_hkfloats', JSON.stringify(hkfloats)); } catch(e) {} }
+
+function spawnHkFloat(f) {
+  floatBtns[f.id] = { key: 'hk', combo: f.combo, name: f.name };
+  const b = document.createElement('button');
+  b.id = f.id; b.className = 'float-btn'; b.textContent = f.name;
+  document.body.appendChild(b);
+}
+
+function makeHkFloat(name, combo) {
+  const id = 'btnHk' + Date.now().toString(36) + Math.floor(Math.random() * 100);
+  const f = { id: id, name: name, combo: combo };
+  hkfloats.push(f);
+  saveHkFloats();
+  spawnHkFloat(f);
+  bindFloatBtn(id, { x: 16, y: 240 + (hkfloats.length - 1) * 56 });  // 左侧依次排开
+  applyBtnSize();
+  refreshFloatVisibility();  // 触摸板模式下新建即隐藏
+  $('lastTouch').textContent = '已创建悬浮热键: ' + name;
+  renderHotkeys();
+}
+
+function unmakeHkFloat(id) {
+  const i = hkfloats.findIndex(f => f.id === id);
+  if (i >= 0) hkfloats.splice(i, 1);
+  saveHkFloats();
+  const el = $(id);
+  if (el && el.remove) el.remove();
+  delete floatBtns[id]; delete btnSizes[id]; delete floatHold[id];
+  if (selectedBtn === id) selectedBtn = null;
+  try { localStorage.removeItem('pm_pos_' + id); localStorage.removeItem('pm_size_' + id); } catch(e) {}
+  renderHotkeys();
+}
+
+// 移除任意悬浮按钮：热键走 unmakeHkFloat；基础键从 baseFloats 剔除并持久化
+function unmakeFloat(id) {
+  if (id.indexOf('btnHk') === 0) { unmakeHkFloat(id); return; }
+  const el = document.getElementById(id);
+  if (el && el.remove) el.remove();
+  delete floatBtns[id]; delete btnSizes[id]; delete floatHold[id];
+  if (selectedBtn === id) selectedBtn = null;
+  baseFloats = baseFloats.filter(x => x !== id);
+  saveBaseFloats();
+  try { localStorage.removeItem('pm_pos_' + id); localStorage.removeItem('pm_size_' + id); } catch(e) {}
+  refreshFloatVisibility();
+  renderHotkeys();
+}
+
+// 重新添加基础鼠标键悬浮按钮（热键面板「鼠标键」行「浮」入口）
+function makeBaseFloat(id) {
+  if (!BASE_BTNS[id] || floatBtns[id]) return;
+  floatBtns[id] = { key: BASE_BTNS[id].key };
+  if (baseFloats.indexOf(id) < 0) baseFloats.push(id);
+  saveBaseFloats();
+  let el = document.getElementById(id);
+  if (!el) {
+    el = document.createElement('button');
+    el.id = id; el.className = 'float-btn';
+    document.body.appendChild(el);
+  }
+  el.textContent = BASE_BTNS[id].name;
+  el.style.display = 'block';
+  bindFloatBtn(id, defaultBtnPos(id));
+  applyBtnSize();
+  refreshFloatVisibility();
+  renderHotkeys();
+  $('lastTouch').textContent = '已添加悬浮按钮: ' + BASE_BTNS[id].name;
+}
+
+// 布局编辑模式：删除当前选中的悬浮按钮（顶栏「删键」）
+function deleteSelectedFloat() {
+  if (!editButtons) return;
+  if (!selectedBtn) { log('先点击选中要删除的悬浮按钮，再点「删键」'); return; }
+  const name = BASE_BTNS[selectedBtn] ? BASE_BTNS[selectedBtn].name : (floatBtns[selectedBtn] && floatBtns[selectedBtn].name) || selectedBtn;
+  unmakeFloat(selectedBtn);
+  selectedBtn = null;
+  refreshBtnSelection();
+  log('已删除悬浮按钮「' + name + '」，可在热键面板重新添加');
+}
+
+function toggleHk() {
+  const show = toggleExclusivePanel('hkBar', 'block');
+  if (show) renderHotkeys();
+}
+
+function renderHotkeys() {
+  const list = $('hkList');
+  list.innerHTML = '';
+  hotkeys.forEach((h, i) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'hk-item' + (hkManaging ? ' managing' : '');
+    const b = document.createElement('button');
+    b.className = 'btn hk-trigger';
+    b.textContent = (hkManaging ? '删除 · ' : '') + h.name;
+    b.title = hkManaging ? '删除此热键及对应的屏幕悬浮键' : '立即执行 ' + h.combo;
+    b.setAttribute('aria-label', (hkManaging ? '删除热键 ' : '执行热键 ') + h.name);
+    b.addEventListener('click', () => { if (hkManaging) removeHotkey(i); else fireHotkey(i); });
+    const fb = document.createElement('button');
+    fb.className = 'btn hk-float-toggle';
+    const floating = hkfloats.some(f => f.name === h.name && f.combo === h.combo);
+    fb.textContent = floating ? '取消悬浮' : '设为悬浮';
+    fb.title = floating ? '从触摸区移除此悬浮热键，保留热键本身' : '在触摸区生成可摆位、可调大小的悬浮热键';
+    fb.addEventListener('click', () => {
+      const f = hkfloats.find(x => x.name === h.name && x.combo === h.combo);
+      if (f) unmakeHkFloat(f.id); else makeHkFloat(h.name, h.combo);
+    });
+    wrap.appendChild(b); wrap.appendChild(fb);
+    list.appendChild(wrap);
+  });
+  const bl = $('baseList');
+  bl.innerHTML = '';
+  for (const id in BASE_BTNS) {
+    const b = document.createElement('button');
+    b.className = 'btn hk-base-toggle';
+    const on = !!floatBtns[id];
+    b.textContent = BASE_BTNS[id].name + (on ? ' · 取消悬浮' : ' · 设为悬浮');
+    b.title = on ? '从触摸区移除' + BASE_BTNS[id].name : '在触摸区显示' + BASE_BTNS[id].name;
+    b.addEventListener('click', () => { if (on) unmakeFloat(id); else makeBaseFloat(id); });
+    bl.appendChild(b);
+  }
+  $('hkManage').textContent = hkManaging ? '完成管理' : '管理热键';
+  $('hkManage').setAttribute('aria-pressed', hkManaging ? 'true' : 'false');
+  $('hkManageHint').textContent = hkManaging
+    ? '管理模式：点按“删除 · 名称”会删除热键及其悬浮键；“取消悬浮”只移除屏幕按钮。'
+    : '“设为悬浮”只创建屏幕快捷按钮，不会删除热键；需要删除时进入“管理热键”。';
+}
+
+function fireHotkey(i) {
+  const h = hotkeys[i];
+  if (!h) return;
+  send({ combo: h.combo });
+  $('lastTouch').textContent = '热键: ' + h.name + ' (' + h.combo + ')';
+}
+
+function removeHotkey(i) {
+  const h = hotkeys[i];
+  if (!h) return;
+  const f = hkfloats.find(x => x.name === h.name && x.combo === h.combo);
+  if (f) unmakeHkFloat(f.id);  // 级联移除对应的屏幕悬浮按钮
+  hotkeys.splice(i, 1);
+  saveHotkeys();
+  renderHotkeys();
+  $('lastTouch').textContent = '已删除热键: ' + h.name;
+}
+
+function addHotkeyFromForm() {
+  const mods = [];
+  if ($('hkCtrl').checked) mods.push('ctrl');
+  if ($('hkShift').checked) mods.push('shift');
+  if ($('hkAlt').checked) mods.push('alt');
+  if ($('hkWin').checked) mods.push('win');
+  const key = ($('hkKey').value || '').trim().toLowerCase();
+  if (!key) { $('lastTouch').textContent = '请填写键值（如 c / enter / f5）'; return; }
+  const combo = mods.concat([key]).join('+');
+  const name = ($('hkName').value || '').trim() || combo;
+  hotkeys.push({ name: name, combo: combo });
+  saveHotkeys();
+  hkManaging = false;
+  renderHotkeys();
+  $('hkForm').style.display = 'none';
+  $('hkName').value = ''; $('hkKey').value = '';
+  $('hkCtrl').checked = false; $('hkShift').checked = false; $('hkAlt').checked = false; $('hkWin').checked = false;
+  $('lastTouch').textContent = '已添加热键: ' + name;
+}
+
+$('hkManage').addEventListener('click', () => { hkManaging = !hkManaging; renderHotkeys(); });
+$('hkAddBtn').addEventListener('click', () => {
+  const f = $('hkForm');
+  f.style.display = f.style.display === 'none' ? 'block' : 'none';
+});
+$('hkCancel').addEventListener('click', () => { $('hkForm').style.display = 'none'; });
+$('hkSave').addEventListener('click', addHotkeyFromForm);
+
+// 恢复上次创建的热键悬浮按钮（在 initFloatButtons 调用之前入列，统一绑定位置/尺寸/事件）
+hkfloats.forEach(spawnHkFloat);
+
+function refreshBtnSelection() {
+  for (const id in floatBtns) {
+    $(id).style.outline = (editButtons && selectedBtn === id) ? '2px solid #6aa9ff' : 'none';
+  }
+}
+
+function toggleEditButtons() {
+  editButtons = !editButtons;
+  dragBtn = null; pinchBtn = null; workPinch = null; selectedBtn = null;
+  $('editBtn').textContent = editButtons ? '完成' : '布局';
+  $('delFloatBtn').style.display = editButtons ? 'block' : 'none';
+  for (const id in floatBtns) {
+    $(id).style.borderStyle = editButtons ? 'dashed' : 'solid';
+    $(id).style.opacity = editButtons ? '0.7' : '1';
+  }
+  refreshBtnSelection();
+  refreshFloatVisibility();
+  if (editButtons) releaseFloatButtons();
+  log(editButtons ? '单指拖动摆位；点击选中按钮后双指捏合调大小（24~160px）；点「完成」保存' : '按钮布局已保存');
+}
+
+function onFloatDown(e, id) {
+  e.preventDefault(); e.stopPropagation();
+  const el = $(id);
+  if (editButtons) {
+    if (e.touches.length >= 2) {
+      // 双指捏合：缩放选中按钮；未选中则缩放并选中当前按钮
+      const target = selectedBtn || id;
+      if (!selectedBtn) { selectedBtn = id; refreshBtnSelection(); }
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      pinchBtn = { id: target, startDist: Math.max(10, d), startSize: btnSizes[target] || P.btnSize };
+      dragBtn = null;
+    } else {
+      const t = e.touches[0];
+      dragBtn = { id: id, dx: t.clientX - (parseInt(el.style.left) || 0), dy: t.clientY - (parseInt(el.style.top) || 0),
+                  sx: t.clientX, sy: t.clientY, moved: false };
+      pinchBtn = null;
+    }
+    return;
+  }
+  const key = floatBtns[id].key;
+  if (key === 'hk') {  // 热键悬浮按钮：点击直接发送组合键，无按住/释放逻辑
+    send({ combo: floatBtns[id].combo });
+    $('lastTouch').textContent = '热键: ' + floatBtns[id].name + ' (' + floatBtns[id].combo + ')';
+    return;
+  }
+  if (key === 'lift') {
+    floatHold[id] = performance.now();
+    setAirLifted(true);
+    $('lastTouch').textContent = '光标移动已暂停：松开“暂停移动”继续控制';
+    return;
+  }
+  floatHold[id] = performance.now();
+  if (key === 'middle') send({ click: 'middle' });
+  else send({ btn: key });
+  $('lastTouch').textContent = '悬浮' + (key === 'left' ? '左键' : key === 'right' ? '右键' : '中键') + '按下';
+}
+
+function onFloatMove(e, id) {
+  e.preventDefault(); e.stopPropagation();
+  if (!editButtons) return;
+  if (pinchBtn && pinchBtn.id === id && e.touches.length >= 2) {
+    const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    const ns = Math.round(Math.max(24, Math.min(160, pinchBtn.startSize * d / pinchBtn.startDist)));
+    btnSizes[id] = ns;
+    applyBtnSize();
+    return;
+  }
+  if (!dragBtn || dragBtn.id !== id) return;
+  const t = e.touches[0];
+  if (Math.abs(t.clientX - dragBtn.sx) + Math.abs(t.clientY - dragBtn.sy) > 8) dragBtn.moved = true;
+  const W = window.innerWidth || 400, H = window.innerHeight || 800;
+  const s = btnSizes[id] || P.btnSize;
+  const x = Math.max(0, Math.min(W - s, t.clientX - dragBtn.dx));
+  const y = Math.max(0, Math.min(H - s, t.clientY - dragBtn.dy));
+  const el = $(id);
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+}
+
+function onFloatUp(e, id) {
+  e.preventDefault(); e.stopPropagation();
+  if (editButtons) {
+    if (e.touches.length < 2 && pinchBtn && pinchBtn.id === id) pinchBtn = null;
+    if (e.touches.length === 0) {
+      const wasClick = dragBtn && !dragBtn.moved && !pinchBtn && dragBtn.id === id;
+      dragBtn = null; pinchBtn = null;
+      // 保存位置与尺寸（尺寸变大后钳制回视口）
+      const el = $(id);
+      const s = btnSizes[id] || P.btnSize;
+      const W = window.innerWidth || 400, H = window.innerHeight || 800;
+      const x = Math.max(0, Math.min(W - s, parseInt(el.style.left) || 0));
+      const y = Math.max(0, Math.min(H - s, parseInt(el.style.top) || 0));
+      el.style.left = x + 'px'; el.style.top = y + 'px';
+      try {
+        localStorage.setItem('pm_pos_' + id, JSON.stringify({ x: x, y: y }));
+        localStorage.setItem('pm_size_' + id, String(s));
+      } catch(e) {}
+      if (wasClick) {
+        // 无移动的单指点击 = 选中/取消选中（选中后双指在屏幕任意位置捏合调大小）
+        selectedBtn = (selectedBtn === id) ? null : id;
+        refreshBtnSelection();
+        log(selectedBtn ? '已选中「' + $(id).textContent + '」：双指捏合调大小（屏幕任意位置），再次点击该按钮取消选中' : '已取消选中');
+      }
+    }
+    return;
+  }
+  if (floatBtns[id].key === 'lift') {
+    if (!(id in floatHold)) return;
+    delete floatHold[id];
+    setAirLifted(false);
+    $('lastTouch').textContent = '光标移动已恢复';
+    return;
+  }
+  if (!(id in floatHold)) return;
+  const downTime = floatHold[id];
+  delete floatHold[id];
+  if (floatBtns[id].key === 'middle') return;
+  // 短按补足最短按住时长；若期间再次按下同一按钮，旧延时释放自动作废
+  const doRelease = () => { if (!(id in floatHold)) send({ btn: null }); };
+  const dt = performance.now() - downTime;
+  if (dt < 50) setTimeout(doRelease, 50 - dt); else doRelease();
+}
+
+function releaseFloatButtons() {
+  let need = false;
+  for (const id in floatHold) {
+    const key = floatBtns[id] && floatBtns[id].key;
+    if (key === 'lift') setAirLifted(false);
+    else if (key !== 'middle') need = true;
+  }
+  if (need) send({ btn: null });
+  for (const id in floatHold) delete floatHold[id];
+  setAirLifted(false);
+}
+
+document.addEventListener('touchstart', e => {
+  if (handleOutsidePanelEvent(e)) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, { capture:true, passive:false });
+document.addEventListener('mousedown', e => {
+  if (handleOutsidePanelEvent(e)) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+
+['touchstart','touchend','touchcancel','touchmove'].forEach(ev => {
+  document.addEventListener(ev, ev === 'touchstart' ? onTouchStart : (ev === 'touchmove' ? onTouchMove : onTouchEnd), { passive:false });
+});
+document.addEventListener('contextmenu', e => e.preventDefault(), { passive:false });
+document.addEventListener('selectstart', e => e.preventDefault());
+document.addEventListener('dragstart', e => e.preventDefault());
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('dblclick', e => e.preventDefault());
+
+$('enableBtn').addEventListener('touchend', function(e) { e.preventDefault(); onEnableBtn(); }, { passive:false });
+$('enableBtn').addEventListener('click', function(e) { e.preventDefault(); onEnableBtn(); });
+
+if (location.hostname && location.hostname !== 'localhost') {
+  $('ip').value = location.hostname;
+  connect();
+}
+// 恢复上次的模式（默认触摸板；旧存档的 vision 会被 setMode 回退为 trackpad）
+let initMode = 'trackpad';
+try { initMode = localStorage.getItem('pm_mode') || 'trackpad'; } catch(e) {}
+setMode(initMode);
+initFloatButtons();
+log('页面已加载，模式:' + initMode);
+
+// ============ Android 蓝牙 HID 桥（仅 assets 副本，不影响网络版） ============
+if (window.BT) {
+  let btConnected = false;
+  let btLastState = '';
+  let btWarnAt = 0;
+  document.title = 'PhoneMote';
+  $('topbar').className += ' bt-mode';
+  $('wsStatus').textContent = 'BT:启动中';
+  $('ipRow').innerHTML = '';
+  const pairBtn = document.createElement('button');
+  pairBtn.className = 'btn';
+  function updateConnectButton() {
+    pairBtn.textContent = btConnected ? '已连' : (window.BT.hasLastHost() ? '连接' : '配对');
+  }
+  pairBtn.addEventListener('click', () => {
+    if (btConnected) return;
+    if (window.BT.hasLastHost()) window.BT.connectLast();
+    else window.BT.pair();
+  });
+  const newPairBtn = document.createElement('button');
+  newPairBtn.className = 'wide-btn'; newPairBtn.textContent = '配对新电脑 / 换电脑';
+  newPairBtn.addEventListener('click', () => window.BT.pair());
+  const btSettingsBtn = document.createElement('button');
+  btSettingsBtn.className = 'wide-btn'; btSettingsBtn.textContent = '打开系统蓝牙设置';
+  btSettingsBtn.addEventListener('click', () => window.BT.settings());
+  $('ipRow').appendChild(pairBtn);
+  $('params').appendChild(newPairBtn);
+  $('params').appendChild(btSettingsBtn);
+  updateConnectButton();
+  $('hint').textContent = window.BT.hasLastHost()
+    ? '已记住上次电脑，APP 会自动回连；也可点顶部“连接”'
+    : '点顶部“配对”，再到电脑蓝牙设置中添加手机';
+  $('hint').style.display = 'block';
+  $('row_game').style.display = 'none';  // 蓝牙 HID 本身就是物理鼠标输入，无需驱动兼容开关
+  HINTS.air = '像激光笔一样握持手机指向屏幕，切入飞鼠即可控制<br>' +
+    '左右转动=水平移动 前后俯仰=垂直移动<br>' +
+    '按住「暂停移动」=光标静止，可调整握持姿势；松开后无跳变<br>' +
+    '点击/拖动请用悬浮左/右/中键，双指上下滑动=滚轮';
+  HELPS.air = '<b>蓝牙 HID</b>：电脑将手机识别为实体鼠标和键盘，无需接收器或驱动<br>' +
+    '<b>直接使用</b>：切入飞鼠即自动采用当前握持方向，无需任何前置操作<br>' +
+    '<b>指向</b>：左右转动=水平移动，前后俯仰=垂直移动<br>' +
+    '<b>暂停移动</b>：按住按钮暂停光标，松开后无跳变，方便手腕回到舒适位置<br>' +
+    '<b>点击/拖动</b>使用悬浮键；双指上下滑动=滚轮，触摸期间姿态位移自动冻结';
+  if (mode === 'air') { $('hint').innerHTML = HINTS.air; $('gestureHelp').innerHTML = HELPS.air; }
+
+  function btSent() {
+    sentCount++; $('sentCnt').textContent = sentCount;
+    sendHzCount++;
+    const now = performance.now();
+    if (now - sendHzTime >= 1000) {
+      $('sendHz').textContent = Math.round(sendHzCount * 1000 / (now - sendHzTime));
+      sendHzCount = 0; sendHzTime = now;
+    }
+  }
+
+  window.send = function(obj) {
+    if (!btConnected) {
+      const now = performance.now();
+      if (now - btWarnAt > 1800) {
+        btWarnAt = now;
+        $('lastTouch').textContent = '尚未连接：点顶部“连接”；新电脑请在面板中选择“换电脑”';
+      }
+      return false;
+    }
+    let acted = false, ok = true;
+    if (obj.dx || obj.dy) { window.BT.mouseMove(Math.round(obj.dx || 0), Math.round(obj.dy || 0)); acted = true; }
+    if (obj.click) { window.BT.click(obj.click); acted = true; }
+    if (Object.prototype.hasOwnProperty.call(obj, 'btn')) {
+      window.BT.button(obj.btn === null ? '' : obj.btn); acted = true;
+    }
+    if (obj.scroll) { window.BT.wheel(obj.scroll); acted = true; }
+    if (obj.hscroll) { window.BT.hscroll(obj.hscroll); acted = true; }
+    if (obj.zoom) { window.BT.zoom(obj.zoom); acted = true; }
+    if (obj.key) { ok = window.BT.key(obj.key); acted = true; }
+    if (obj.combo) { ok = window.BT.combo(obj.combo); acted = true; }
+    if (obj.hotkey) { ok = window.BT.hotkey(obj.hotkey); acted = true; }
+    if (obj.text) {
+      ok = window.BT.text(obj.text); acted = true;
+      if (!ok) $('lastTouch').textContent = '该字符无法通过美式 HID 键码发送，请使用实时键盘中的按键';
+    }
+    if (acted && ok) btSent();
+    return acted && ok;
+  };
+
+  // 原生旋转矢量 -> 与 Web deviceorientation 完全一致的 alpha/beta 约定。
+  window.onSensorVector = function(vx, vy, vz) {
+    const vzClamped = Math.max(-1, Math.min(1, vz));
+    const beta = Math.asin(vzClamped) * 180 / Math.PI;
+    const alpha = Math.atan2(-vx, vy) * 180 / Math.PI;
+    onOrientation({ alpha: alpha, beta: beta, gamma: 0 });
+  };
+  window.onSensorError = function(message) {
+    orientListening = false; resetAirTracking();
+    $('enableBtn').textContent = '重试姿态传感器';
+    $('enableBtn').style.display = mode === 'air' ? 'block' : 'none';
+    $('lastTouch').textContent = message;
+    log('姿态错误:' + message);
+  };
+  window.onBtState = function(code, message) {
+    const shortStates = { 0:'启动中', 1:'连接中', 2:'待连接', 3:'已连接', 4:'蓝牙关闭', 5:'异常' };
+    btConnected = code === 3;
+    $('wsStatus').textContent = 'BT:' + (shortStates[code] || '未知');
+    $('wsStatus').title = message;
+    $('wsStatus').className = btConnected ? 'ok' : ((code === 4 || code === 5) ? 'err' : '');
+    if (message !== btLastState) { log('蓝牙:' + message); btLastState = message; }
+    updateConnectButton();
+    if (btConnected) {
+      $('lastTouch').textContent = '蓝牙已连接：电脑无需接收器或驱动';
+      $('hint').innerHTML = HINTS[mode];
+      $('hint').style.display = mode === 'air' ? 'block' : 'none';
+    } else {
+      $('hint').textContent = message;
+      $('hint').style.display = 'block';
+      for (const id in floatHold) delete floatHold[id];
+      dragHold = null;
+      setAirLifted(false);
+    }
+    positionDropdowns();
+  };
+
+  window.removeEventListener('deviceorientation', onOrientation);
+  orientListening = false;
+  window.enableOrientation = function() { startOrient(); };
+  window.startOrient = function() {
+    if (orientListening) { $('enableBtn').style.display = 'none'; return; }
+    orientListening = true;
+    window.BT.startSensors();
+    $('enableBtn').style.display = 'none';
+    log('原生姿态监听已启动');
+  };
+  window.stopOrient = function() {
+    window.BT.stopSensors();
+    orientListening = false;
+  };
+  if (mode === 'air') startOrient();
+  positionDropdowns();
+  log('蓝牙 HID 模式已启用；实时键码输入就绪，中文由电脑输入法组词');
+}
+</script>
+</body>
+</html>

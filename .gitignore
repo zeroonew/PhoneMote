@@ -1,0 +1,37 @@
+# 操作系统与编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Python 与本地虚拟环境
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 所有本机构建与发布产物
+.temp/
+build/
+dist/
+*.apk
+*.apks
+*.aab
+*.idsig
+*.log
+
+# 签名材料：不得进入 Git 历史
+*.keystore
+*.jks
+*.p12
+*.pfx
+
+# 运行时生成的 TLS 材料
+pc/cert.pem
+pc/key.pem
+
+# 需单独确认授权并在本机准备的第三方驱动库
+pc/interception.dll
+
+# 测试运行时的组合脚本
+tests/_combined*.js
