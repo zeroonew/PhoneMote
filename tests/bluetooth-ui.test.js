@@ -35,7 +35,7 @@ const btMock = {
 };
 function mkEl(tagName) {
   const el = {
-    tagName:tagName || 'DIV', textContent:'', _innerHTML:'', value:'', style:{}, className:'', children:[], listeners:{}, dataset:{}, attributes:{},
+    tagName:tagName || 'DIV', textContent:'', _innerHTML:'', value:'', style:{setProperty(name, value){ this[name] = String(value); }}, className:'', children:[], listeners:{}, dataset:{}, attributes:{},
     capturedPointers:[], releasedPointers:[],
     addEventListener(name, fn){ (this.listeners[name] || (this.listeners[name] = [])).push(fn); },
     setAttribute(name, value){ this.attributes[name] = String(value); },
@@ -553,7 +553,61 @@ const tests = `
   setMode('trackpad');
   console.log('PASS 36: 仅飞鼠可管理悬浮布局，滑动模式保留热键执行与管理');
 
-  console.log('ALL BLUETOOTH H5 TESTS PASSED: 36 groups');
+  assert.strictEqual(BASE_BTNS.btnMiddle.key, 'wheel');
+  assert.strictEqual(BASE_BTNS.btnMiddle.name, '滚轮');
+  assert.strictEqual(wheelStickRate(0), 0);
+  assert.strictEqual(wheelStickRate(WHEEL_STICK_DEADZONE), 0);
+  assert.ok(wheelStickRate(-20) < 0, '上拖必须产生向上滚动的负协议值');
+  assert.ok(wheelStickRate(20) > 0, '下拖必须产生向下滚动的正协议值');
+  assert.ok(Math.abs(wheelStickRate(-60)) > Math.abs(wheelStickRate(-20)), '上拖越远速度越快');
+  assert.ok(wheelStickRate(60) > wheelStickRate(20), '下拖越远速度越快');
+  assert.strictEqual(wheelStickRate(-999), -WHEEL_STICK_MAX_RATE);
+  assert.strictEqual(wheelStickRate(999), WHEEL_STICK_MAX_RATE);
+  console.log('PASS 37: 初始中键替换为滚轮，上下方向、中心死区、速度递增和最大值正确');
+
+  onBtState(3, '已连接'); setMode('air'); clear();
+  const wheelButton = __elems.btnMiddle;
+  const wheelLeft = wheelButton.style.left, wheelTop = wheelButton.style.top;
+  onFloatDown(ev([[200,400]]), 'btnMiddle');
+  assert.ok(wheelStick && wheelStick.id === 'btnMiddle');
+  onFloatMove(ev([[320,400]]), 'btnMiddle');
+  assert.strictEqual(wheelStick.offset, 0, '水平拖动不得改变滚轮偏移');
+  assert.strictEqual(wheelButton.style.left, wheelLeft);
+  assert.strictEqual(wheelButton.style.top, wheelTop, '普通模式不得移动悬浮按钮位置');
+  wheelStick.lastTime = 1000; tickWheelStick(1100);
+  assert.strictEqual(inputCalls().length, 0, '中心或纯水平拖动不得滚动');
+  onFloatMove(ev([[320,320]]), 'btnMiddle');
+  assert.strictEqual(wheelStick.offset, -WHEEL_STICK_RANGE);
+  assert.ok(parseFloat(wheelButton.style['--wheel-offset']) < 0, '摇杆视觉应向上偏移');
+  wheelStick.lastTime = 2000; wheelStick.remainder = 0; tickWheelStick(2100);
+  assert.deepStrictEqual(inputCalls(), [['wheel',-1]]);
+  onFloatUp(ev([]), 'btnMiddle');
+  assert.strictEqual(wheelStick, null);
+  assert.strictEqual(parseFloat(wheelButton.style['--wheel-offset']), 0, '松手必须回中');
+  clear(); tickWheelStick(2200);
+  assert.strictEqual(inputCalls().length, 0, '松手后不得继续滚动');
+
+  onFloatDown(ev([[200,400]]), 'btnMiddle');
+  onFloatMove(ev([[200,480]]), 'btnMiddle');
+  wheelStick.lastTime = 3000; wheelStick.remainder = 0; tickWheelStick(3100);
+  assert.deepStrictEqual(inputCalls(), [['wheel',1]]);
+  onBtState(2, '断开');
+  assert.strictEqual(wheelStick, null, '断连必须停止摇杆');
+  assert.strictEqual(parseFloat(wheelButton.style['--wheel-offset']), 0);
+
+  onBtState(3, '已连接'); setMode('air'); clear(); toggleEditButtons();
+  onFloatDown(ev([[200,400]]), 'btnMiddle');
+  onFloatMove(ev([[220,430]]), 'btnMiddle');
+  assert.strictEqual(wheelStick, null, '布局编辑不得启动滚轮');
+  assert.strictEqual(inputCalls().length, 0);
+  assert.notStrictEqual(wheelButton.style.left, wheelLeft, '布局编辑仍可拖动滚轮按钮');
+  onFloatUp(ev([]), 'btnMiddle'); finishLayoutEdit();
+  setMode('air'); onFloatDown(ev([[200,400]]), 'btnMiddle');
+  setMode('trackpad');
+  assert.strictEqual(wheelStick, null, '退出飞鼠必须停止摇杆');
+  console.log('PASS 38: 摇杆只响应上下拖动，松手/断连/退模式停止，布局编辑不触发滚动');
+
+  console.log('ALL BLUETOOTH H5 TESTS PASSED: 38 groups');
   process.exit(0);
 })();
 `;

@@ -152,6 +152,12 @@
     backdrop-filter:blur(22px) saturate(1.35); -webkit-backdrop-filter:blur(22px) saturate(1.35);
     transition:transform .14s ease,background .18s ease,box-shadow .18s ease; }
   .float-btn:active { transform:scale(.91); background:var(--control); }
+  .wheel-stick { display:flex; align-items:flex-end; justify-content:center; padding-bottom:4px; overflow:hidden; }
+  .wheel-stick::before { content:""; position:absolute; left:50%; top:10%; bottom:30%; width:2px;
+    background:var(--stroke-strong); transform:translateX(-50%); pointer-events:none; }
+  .wheel-stick::after { content:""; position:absolute; left:50%; top:38%; width:12px; height:12px;
+    border-radius:50%; background:var(--accent); box-shadow:0 2px 8px var(--shadow);
+    transform:translate(-50%,-50%) translateY(var(--wheel-offset,0px)); transition:transform .05s linear; pointer-events:none; }
   .lift-btn { border-style:dashed; letter-spacing:.08em; }
   .lift-btn.is-held { background:var(--accent); color:var(--accent-ink); border-style:solid;
     box-shadow:0 0 0 7px var(--control),0 12px 34px var(--shadow); transform:scale(.94); }
@@ -313,7 +319,7 @@
 <button id="airLiftBtn" class="float-btn lift-btn" aria-pressed="false" aria-label="按住暂停鼠标移动" title="按住暂停移动，松开继续">暂停移动</button>
 <button id="btnLeft" class="float-btn">左键</button>
 <button id="btnRight" class="float-btn">右键</button>
-<button id="btnMiddle" class="float-btn">中键</button>
+<button id="btnMiddle" class="float-btn wheel-stick" aria-label="滚轮摇杆：上下拖动，距离越远速度越快，松开停止" title="上下拖动滚轮，松开回中并停止">滚轮</button>
 <div id="kbdBar" class="keyboard-sheet" style="display:none" role="dialog" aria-label="实时蓝牙键盘">
   <div class="keyboard-head">
     <div><span class="keyboard-title">实时键盘</span><span class="keyboard-subtitle">数字、字母与快捷键一体布局</span></div>
@@ -605,7 +611,7 @@ function connect() {
 
 const HINTS = {
   trackpad: '单指:滑动=移动 轻点=左键 双击后拖动=拖动<br>双指:轻点=右键 上下滑=滚轮 左右滑=水平滚动 捏合=缩放<br>三指:轻点=中键 左右滑=切换窗口 上滑=任务视图 下滑=显示桌面',
-  air: '像激光笔一样握持手机指向屏幕，切入飞鼠即可控制<br>左右转动=水平移动 前后俯仰=垂直移动<br>按住「暂停移动」=光标静止，可调整握持姿势；松开后无跳变<br>点击/拖动请用悬浮左/右/中键 双指上下滑动=滚轮'
+  air: '像激光笔一样握持手机指向屏幕，切入飞鼠即可控制<br>左右转动=水平移动 前后俯仰=垂直移动<br>按住「暂停移动」=光标静止，可调整握持姿势；松开后无跳变<br>点击/拖动请用悬浮左/右键；滚轮摇杆上下拖动，越远越快，松开停止'
 };
 const HELPS = {
   trackpad: '<b>单指滑动</b>=移动鼠标 <b>轻点</b>=左键 <b>快速双击</b>=双击<br>' +
@@ -619,7 +625,8 @@ const HELPS = {
   air: '<b>直接使用</b>：切入飞鼠后自动读取当前姿态，无需任何前置操作<br>' +
     '<b>指向</b>：左右转动=光标水平移动，前后俯仰=垂直移动；进入飞鼠时的握持方向作为起始方向<br>' +
     '光标随姿态偏差移动，偏差越大移动越多；需要调整手腕时先按住“暂停移动”<br>' +
-    '<b>点击/拖动</b>请使用悬浮左/右/中键（工作区无点击/长按）<br>' +
+    '<b>点击/拖动</b>请使用悬浮左/右键（工作区无点击/长按）<br>' +
+    '<b>滚轮摇杆</b>：只能上下拖动；上拖上滚、下拖下滚，距离越远速度越快，松开回中并停止<br>' +
     '<b>暂停移动</b>：按住按钮时光标完全静止，可调整握持姿势；松开后从新姿态继续，不产生跳变<br>' +
     '<b>双指上下滑动</b>=滚轮；触摸期间姿态位移自动冻结（滚轮不漂移）<br>' +
     '若方向不符合当前握持姿势：退出飞鼠后重新进入，会自动采用新的起始姿态'
@@ -1053,10 +1060,10 @@ function onTouchEnd(e) {
 }
 
 // ============ 悬浮鼠标键（位置可自定义，localStorage 记忆） ============
-// 按住=鼠标键按住（可拖动），短按=单击（最短按住50ms保证系统识别）；中键=原子点击
+// 左/右键支持按住拖动；滚轮键是上下变速摇杆，松手回中并停止。
 // 按钮上的触摸被 isUI 排除在手势状态机外：不触发冻结，按住按钮时位移照常输出（拖动可用）
 const floatBtns = {};   // 屏上悬浮按钮 = 基础鼠标键（可删可加）+ 热键悬浮按钮
-const BASE_BTNS = { btnLeft: { key:'left', name:'左键' }, btnRight: { key:'right', name:'右键' }, btnMiddle: { key:'middle', name:'中键' } };
+const BASE_BTNS = { btnLeft: { key:'left', name:'左键' }, btnRight: { key:'right', name:'右键' }, btnMiddle: { key:'wheel', name:'滚轮' } };
 let baseFloats = ['btnLeft','btnRight','btnMiddle'];   // 当前已悬浮的基础键 id（可增删，pm_basefloats 记忆）
 try { baseFloats = JSON.parse(localStorage.getItem('pm_basefloats')) || baseFloats; } catch(e) {}
 if (!Array.isArray(baseFloats)) baseFloats = ['btnLeft','btnRight','btnMiddle'];
@@ -1066,6 +1073,10 @@ function defaultBtnPos(id) {
   return { airLiftBtn: { x: 20, y: H-192 }, btnLeft: { x: W-80, y: H-180 }, btnRight: { x: W-80, y: H-236 }, btnMiddle: { x: W-148, y: H-180 } }[id];
 }
 const floatHold = {};       // id -> 按下时间戳
+const WHEEL_STICK_RANGE = 80;    // 最大拖动距离(px)，水平位移不参与计算
+const WHEEL_STICK_DEADZONE = 6;  // 中心死区，避免轻触和抖动产生滚动
+const WHEEL_STICK_MAX_RATE = 18; // 最大滚动速度（协议格/秒）
+let wheelStick = null;      // 当前滚轮摇杆；同一时刻只跟踪一个触摸点
 const btnSizes = {};        // id -> 各按钮独立尺寸(px)
 let editButtons = false;
 let dragBtn = null;         // 布局编辑：单指拖动摆位
@@ -1125,6 +1136,7 @@ function applyBtnSize() {
     el.style.width = s + 'px'; el.style.height = s + 'px';
     el.style.fontSize = Math.max(10, Math.round(s / 4)) + 'px';
   }
+  updateWheelStickVisual();
 }
 
 // ============ 实时蓝牙键盘（一体输入区 + 滑动组合键，不唤起手机 IME） ============
@@ -1494,6 +1506,7 @@ function unmakeHkFloat(id) {
 // 移除任意悬浮按钮：热键走 unmakeHkFloat；基础键从 baseFloats 剔除并持久化
 function unmakeFloat(id) {
   if (id.indexOf('btnHk') === 0) { unmakeHkFloat(id); return; }
+  if (wheelStick && wheelStick.id === id) stopWheelStick();
   const el = document.getElementById(id);
   if (el && el.remove) el.remove();
   delete floatBtns[id]; delete btnSizes[id]; delete floatHold[id];
@@ -1518,6 +1531,12 @@ function makeBaseFloat(id) {
     document.body.appendChild(el);
   }
   el.textContent = BASE_BTNS[id].name;
+  el.className = 'float-btn' + (BASE_BTNS[id].key === 'wheel' ? ' wheel-stick' : '');
+  if (BASE_BTNS[id].key === 'wheel') {
+    el.setAttribute('aria-label', '滚轮摇杆：上下拖动，距离越远速度越快，松开停止');
+    el.title = '上下拖动滚轮，松开回中并停止';
+    el.style.setProperty('--wheel-offset', '0px');
+  }
   el.style.display = 'block';
   bindFloatBtn(id, defaultBtnPos(id));
   applyBtnSize();
@@ -1716,6 +1735,88 @@ function handleLayoutOutsideEvent(e) {
   return false;
 }
 
+function wheelStickRate(offset) {
+  const distance = Math.abs(offset);
+  if (distance <= WHEEL_STICK_DEADZONE) return 0;
+  const ratio = Math.min(1, (distance - WHEEL_STICK_DEADZONE) / (WHEEL_STICK_RANGE - WHEEL_STICK_DEADZONE));
+  // 协议正值向下、负值向上；摇杆偏移与滚动方向一致。
+  return Math.sign(offset) * ratio * WHEEL_STICK_MAX_RATE;
+}
+
+function updateWheelStickVisual() {
+  const el = $('btnMiddle');
+  if (!el) return;
+  const offset = wheelStick ? wheelStick.offset : 0;
+  const visualRange = Math.max(4, (btnSizes.btnMiddle || P.btnSize) * .22);
+  el.style.setProperty('--wheel-offset', (offset / WHEEL_STICK_RANGE * visualRange).toFixed(2) + 'px');
+  el.setAttribute('aria-valuetext', offset < 0 ? '向上滚动' : offset > 0 ? '向下滚动' : '已回中');
+}
+
+function stopWheelStick() {
+  if (!wheelStick) return;
+  if (wheelStick.timer !== null) clearInterval(wheelStick.timer);
+  wheelStick = null;
+  updateWheelStickVisual();
+}
+
+function findWheelTouch(e) {
+  if (!wheelStick) return null;
+  for (let i = 0; i < e.touches.length; i++) {
+    const t = e.touches[i], id = t.identifier === undefined ? 0 : t.identifier;
+    if (id === wheelStick.touchId) return t;
+  }
+  return null;
+}
+
+function setWheelStickOffset(offset) {
+  if (!wheelStick) return;
+  const next = Math.max(-WHEEL_STICK_RANGE, Math.min(WHEEL_STICK_RANGE, offset));
+  const direction = Math.sign(next);
+  if (wheelStick.direction !== direction) wheelStick.remainder = 0;
+  wheelStick.direction = direction;
+  wheelStick.offset = next;
+  updateWheelStickVisual();
+  const speed = Math.round(Math.abs(wheelStickRate(next)) / WHEEL_STICK_MAX_RATE * 100);
+  $('lastTouch').textContent = direction < 0 ? '滚轮↑ · 速度 ' + speed + '%'
+    : direction > 0 ? '滚轮↓ · 速度 ' + speed + '%' : '滚轮已回中';
+}
+
+function startWheelStick(e, id) {
+  if (mode !== 'air' || editButtons || !e.touches.length) return;
+  stopWheelStick();
+  const t = e.touches[0];
+  wheelStick = { id:id, touchId:t.identifier === undefined ? 0 : t.identifier,
+    startY:t.clientY, offset:0, direction:0, remainder:0, lastTime:performance.now(), timer:null };
+  updateWheelStickVisual();
+  wheelStick.timer = setInterval(() => tickWheelStick(), 16);
+  hapticTap(.55);
+  $('lastTouch').textContent = '滚轮摇杆：上下拖动，松开停止';
+}
+
+function moveWheelStick(e, id) {
+  if (!wheelStick || wheelStick.id !== id) return;
+  const t = findWheelTouch(e);
+  if (t) setWheelStickOffset(t.clientY - wheelStick.startY);
+}
+
+function tickWheelStick(now) {
+  if (!wheelStick) return;
+  if (mode !== 'air' || editButtons) { stopWheelStick(); return; }
+  const current = wheelStick;
+  const time = typeof now === 'number' ? now : performance.now();
+  // 页面恢复或定时器延迟时限制补发时长，避免突然滚动一大段。
+  const dt = Math.min(100, Math.max(0, time - current.lastTime));
+  current.lastTime = time;
+  const rate = wheelStickRate(current.offset);
+  if (!rate) { current.remainder = 0; return; }
+  current.remainder += rate * dt / 1000;
+  const amount = current.remainder > 0 ? Math.floor(current.remainder) : Math.ceil(current.remainder);
+  if (!amount) return;
+  const accepted = send({ scroll:amount });
+  if (accepted === false) { stopWheelStick(); return; }
+  current.remainder -= amount;
+}
+
 function onFloatDown(e, id) {
   e.preventDefault(); e.stopPropagation();
   const el = $(id);
@@ -1736,6 +1837,7 @@ function onFloatDown(e, id) {
     return;
   }
   const key = floatBtns[id].key;
+  if (key === 'wheel') { startWheelStick(e, id); return; }
   if (key === 'hk') {  // 热键悬浮按钮：点击直接发送组合键，无按住/释放逻辑
     const accepted = send({ combo: floatBtns[id].combo });
     if (accepted) hapticTap(1);
@@ -1760,7 +1862,7 @@ function onFloatDown(e, id) {
 
 function onFloatMove(e, id) {
   e.preventDefault(); e.stopPropagation();
-  if (!editButtons) return;
+  if (!editButtons) { moveWheelStick(e, id); return; }
   if (pinchBtn && pinchBtn.id === id && e.touches.length >= 2) {
     const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
     const ns = Math.round(Math.max(24, Math.min(160, pinchBtn.startSize * d / pinchBtn.startDist)));
@@ -1806,6 +1908,13 @@ function onFloatUp(e, id) {
     }
     return;
   }
+  if (floatBtns[id].key === 'wheel') {
+    if (wheelStick && wheelStick.id === id && !findWheelTouch(e)) {
+      stopWheelStick();
+      $('lastTouch').textContent = '滚轮已回中并停止';
+    }
+    return;
+  }
   if (floatBtns[id].key === 'lift') {
     if (!(id in floatHold)) return;
     delete floatHold[id];
@@ -1824,6 +1933,7 @@ function onFloatUp(e, id) {
 }
 
 function releaseFloatButtons() {
+  stopWheelStick();
   let need = false;
   for (const id in floatHold) {
     const key = floatBtns[id] && floatBtns[id].key;
@@ -1834,6 +1944,7 @@ function releaseFloatButtons() {
   for (const id in floatHold) delete floatHold[id];
   setAirLifted(false);
 }
+window.addEventListener('blur', releaseFloatButtons);
 
 document.addEventListener('touchstart', e => {
   if (handleLayoutOutsideEvent(e) || handleOutsidePanelEvent(e)) { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -1934,12 +2045,13 @@ if (window.BT) {
   HINTS.air = '像激光笔一样握持手机指向屏幕，切入飞鼠即可控制<br>' +
     '左右转动=水平移动 前后俯仰=垂直移动<br>' +
     '按住「暂停移动」=光标静止，可调整握持姿势；松开后无跳变<br>' +
-    '点击/拖动请用悬浮左/右/中键，双指上下滑动=滚轮';
+    '点击/拖动请用悬浮左/右键；滚轮摇杆上下拖动，越远越快，松开停止';
   HELPS.air = '<b>蓝牙 HID</b>：电脑将手机识别为实体鼠标和键盘，无需接收器或驱动<br>' +
     '<b>直接使用</b>：切入飞鼠即自动采用当前握持方向，无需任何前置操作<br>' +
     '<b>指向</b>：左右转动=水平移动，前后俯仰=垂直移动<br>' +
     '<b>暂停移动</b>：按住按钮暂停光标，松开后无跳变，方便手腕回到舒适位置<br>' +
-    '<b>点击/拖动</b>使用悬浮键；双指上下滑动=滚轮，触摸期间姿态位移自动冻结';
+    '<b>点击/拖动</b>使用悬浮左/右键；滚轮摇杆上拖上滚、下拖下滚，越远越快，松开停止<br>' +
+    '<b>双指上下滑动</b>=滚轮，触摸期间姿态位移自动冻结';
   if (mode === 'air') { $('hint').innerHTML = HINTS.air; $('gestureHelp').innerHTML = HELPS.air; }
 
   function btSent() {
@@ -2013,6 +2125,7 @@ if (window.BT) {
     } else {
       $('hint').textContent = message;
       $('hint').style.display = 'block';
+      stopWheelStick();
       for (const id in floatHold) delete floatHold[id];
       dragHold = null;
       cancelKbdChord(true);
