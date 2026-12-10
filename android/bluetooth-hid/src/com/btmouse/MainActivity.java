@@ -4,13 +4,18 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.provider.Settings;
 import android.view.DisplayCutout;
 import android.view.View;
@@ -37,8 +42,14 @@ public final class MainActivity extends Activity {
     private boolean sensorsWanted;
     private boolean pendingPair;
     private boolean pendingConnect;
+    private String pendingHostAddress;
     private int lastStateCode = HidController.STATE_INIT;
     private String lastStateText = "正在启动";
+    private static final String DEFAULT_BAR_COLOR = "#0B1020";
+    private FrameLayout rootView;
+    private String currentBarColor = DEFAULT_BAR_COLOR;
+    private boolean currentBarLight;
+    private boolean immersiveMode;
 
     private final MouseService.StateListener hidStateListener = (code, message) -> runOnUiThread(() -> {
         lastStateCode = code;
@@ -92,10 +103,14 @@ public final class MainActivity extends Activity {
         if (pendingPair) {
             pendingPair = false;
             pendingConnect = false;
+            pendingHostAddress = null;
             controller.makeDiscoverable(this);
         } else if (pendingConnect) {
+            String address = pendingHostAddress;
             pendingConnect = false;
-            controller.connectLast();
+            pendingHostAddress = null;
+            if (address == null) controller.connectLast();
+            else controller.connectHost(address);
         }
     }
 
@@ -104,10 +119,14 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().setStatusBarColor(Color.rgb(22, 33, 62));
+        getWindow().setStatusBarColor(Color.parseColor(DEFAULT_BAR_COLOR));
+        getWindow().setNavigationBarColor(Color.parseColor(DEFAULT_BAR_COLOR));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams attrs = getWindow().getAttributes();
-            attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
+            attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(attrs);
         }
 
@@ -131,7 +150,7 @@ public final class MainActivity extends Activity {
         });
 
         web = new WebView(this);
-        web.setBackgroundColor(Color.rgb(15, 23, 41));
+        web.setBackgroundColor(Color.parseColor(DEFAULT_BAR_COLOR));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -156,28 +175,31 @@ public final class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new BluetoothJsBridge(), "BT");
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(15, 23, 41));
+        rootView = root;
+        root.setBackgroundColor(Color.parseColor(DEFAULT_BAR_COLOR));
         root.addView(web, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        // Android 15 默认 edge-to-edge；必须显式排除状态栏、灵动岛/挖孔和手势导航区。
+        // 竖屏保留系统栏/挖孔安全区；横屏沉浸式把工作区扩展到整块屏幕。
         root.setOnApplyWindowInsetsListener((view, insets) -> {
-            int left, top, right, bottom;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                // 仅避让系统栏；IME 不参与 WebView 尺寸或边距计算。
-                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-                left = bars.left; top = bars.top; right = bars.right; bottom = bars.bottom;
-            } else {
-                left = insets.getSystemWindowInsetLeft();
-                top = insets.getSystemWindowInsetTop();
-                right = insets.getSystemWindowInsetRight();
-                bottom = insets.getSystemWindowInsetBottom();
-            }
-            DisplayCutout cutout = insets.getDisplayCutout();
-            if (cutout != null) {
-                left = Math.max(left, cutout.getSafeInsetLeft());
-                top = Math.max(top, cutout.getSafeInsetTop());
-                right = Math.max(right, cutout.getSafeInsetRight());
-                bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+            int left = 0, top = 0, right = 0, bottom = 0;
+            if (!immersiveMode) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    // IME 不参与 WebView 尺寸或边距计算。
+                    android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                    left = bars.left; top = bars.top; right = bars.right; bottom = bars.bottom;
+                } else {
+                    left = insets.getSystemWindowInsetLeft();
+                    top = insets.getSystemWindowInsetTop();
+                    right = insets.getSystemWindowInsetRight();
+                    bottom = insets.getSystemWindowInsetBottom();
+                }
+                DisplayCutout cutout = insets.getDisplayCutout();
+                if (cutout != null) {
+                    left = Math.max(left, cutout.getSafeInsetLeft());
+                    top = Math.max(top, cutout.getSafeInsetTop());
+                    right = Math.max(right, cutout.getSafeInsetRight());
+                    bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+                }
             }
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) web.getLayoutParams();
             if (lp.leftMargin != left || lp.topMargin != top
@@ -189,6 +211,7 @@ public final class MainActivity extends Activity {
         });
         setContentView(root);
         root.requestApplyInsets();
+        applySystemBars(DEFAULT_BAR_COLOR, false);
         web.loadUrl("file:///android_asset/index.html");
 
         if (hasBluetoothPermissions()) ensureMouseService();
@@ -222,6 +245,7 @@ public final class MainActivity extends Activity {
         } else {
             pendingPair = false;
             pendingConnect = false;
+            pendingHostAddress = null;
             lastStateCode = HidController.STATE_ERROR;
             lastStateText = "需要“附近设备”权限才能模拟蓝牙鼠标";
             pushBluetoothState();
@@ -239,18 +263,64 @@ public final class MainActivity extends Activity {
         if (web == null || color == null || !color.matches("#[0-9a-fA-F]{6}")) return;
         final int barColor;
         try { barColor = Color.parseColor(color); } catch (IllegalArgumentException e) { return; }
+        currentBarColor = color;
+        currentBarLight = light;
         getWindow().setStatusBarColor(barColor);
         getWindow().setNavigationBarColor(barColor);
-        int flags = web.getSystemUiVisibility();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            flags = light ? flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                    : flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        web.setBackgroundColor(barColor);
+        if (rootView != null) rootView.setBackgroundColor(barColor);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            android.view.WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(light ? mask : 0, mask);
+            }
+        } else {
+            int flags = web.getSystemUiVisibility();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                flags = light ? flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                        : flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                flags = light ? flags | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                        : flags & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            web.setSystemUiVisibility(flags);
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            flags = light ? flags | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-                    : flags & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+    }
+
+    private void applyImmersiveMode() {
+        if (web == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            android.view.WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                if (immersiveMode) {
+                    controller.hide(WindowInsets.Type.systemBars());
+                    controller.setSystemBarsBehavior(
+                            android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                } else {
+                    controller.show(WindowInsets.Type.systemBars());
+                }
+            }
+        } else {
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+            if (immersiveMode) {
+                flags |= View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+            }
+            web.setSystemUiVisibility(flags);
         }
-        web.setSystemUiVisibility(flags);
+        if (rootView != null) rootView.requestApplyInsets();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && immersiveMode) applyImmersiveMode();
     }
 
     private void pushBluetoothState() {
@@ -263,6 +333,8 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         ensureMouseService();
+        applyImmersiveMode();
+        applySystemBars(currentBarColor, currentBarLight);
         HidController controller = controller();
         if (controller != null) controller.start();
         if (sensorsWanted) sensors.start();
@@ -293,14 +365,71 @@ public final class MainActivity extends Activity {
     }
 
     /** 仅本地资产页面可访问；每个方法只做明确的输入或系统蓝牙操作。 */
+    private Vibrator vibrator() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibratorManager manager = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            return manager == null ? null : manager.getDefaultVibrator();
+        }
+        return (Vibrator) getSystemService(VIBRATOR_SERVICE);
+    }
+
+    private void mechanicalFeedback(int strength) {
+        if (strength <= 0) return;
+        Vibrator vibrator = vibrator();
+        if (vibrator == null) return;
+        try {
+            if (!vibrator.hasVibrator()) return;
+            int level = Math.max(1, Math.min(100, strength));
+            long down = 10 + level / 10;
+            long up = 7 + level / 20;
+            VibrationEffect effect;
+            if (vibrator.hasAmplitudeControl()) {
+                int amplitude = Math.max(80, Math.min(255, Math.round(70 + level * 1.85f)));
+                effect = VibrationEffect.createWaveform(new long[] {0, down, 12, up},
+                        new int[] {0, amplitude, 0, Math.max(1, amplitude / 3)}, -1);
+            } else {
+                // 无幅度控制的马达用双段时长模拟段落感，不宣称具备真实力度调节。
+                effect = VibrationEffect.createWaveform(new long[] {0, down, 12, up}, -1);
+            }
+            vibrator.vibrate(effect);
+        } catch (Exception ignored) {}
+    }
+
+    /** 仅本地资产页面可访问；每个方法只做明确的输入或系统蓝牙操作。 */
     private final class BluetoothJsBridge {
         @JavascriptInterface
         public void pair() {
             runOnUiThread(() -> {
                 pendingPair = true;
                 pendingConnect = false;
+                pendingHostAddress = null;
                 if (!hasBluetoothPermissions()) requestBluetoothPermissions();
                 else { ensureMouseService(); runPendingServiceAction(); }
+            });
+        }
+
+        @JavascriptInterface
+        public void setTouchOrientation(int direction) {
+            runOnUiThread(() -> {
+                int orientation;
+                if (direction == 1) orientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+                else if (direction == 2) orientation = ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT;
+                else if (direction == 3) orientation = ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;
+                else orientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+                setRequestedOrientation(orientation);
+            });
+        }
+
+        @JavascriptInterface
+        public void vibrate(int strength) {
+            runOnUiThread(() -> mechanicalFeedback(strength));
+        }
+
+        @JavascriptInterface
+        public void setImmersiveMode(boolean enabled) {
+            runOnUiThread(() -> {
+                immersiveMode = enabled;
+                applyImmersiveMode();
             });
         }
 
@@ -321,6 +450,12 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String getKeyboardStatus() {
+            HidController controller = controller();
+            return controller == null ? "键盘服务尚未就绪" : controller.keyboardStatus();
+        }
+
+        @JavascriptInterface
         public boolean hasLastHost() {
             HidController controller = controller();
             return controller != null ? controller.hasLastHost()
@@ -332,9 +467,29 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 pendingPair = false;
                 pendingConnect = true;
+                pendingHostAddress = null;
                 if (!hasBluetoothPermissions()) requestBluetoothPermissions();
                 else { ensureMouseService(); runPendingServiceAction(); }
             });
+        }
+
+        @JavascriptInterface
+        public void connectHost(String address) {
+            if (address == null || !address.matches("(?i)^([0-9a-f]{2}:){5}[0-9a-f]{2}$")) return;
+            final String target = address.toUpperCase();
+            runOnUiThread(() -> {
+                pendingPair = false;
+                pendingConnect = true;
+                pendingHostAddress = target;
+                if (!hasBluetoothPermissions()) requestBluetoothPermissions();
+                else { ensureMouseService(); runPendingServiceAction(); }
+            });
+        }
+
+        @JavascriptInterface
+        public String getBondedHosts() {
+            HidController controller = controller();
+            return controller == null ? "[]" : controller.bondedHostsJson();
         }
 
         @JavascriptInterface

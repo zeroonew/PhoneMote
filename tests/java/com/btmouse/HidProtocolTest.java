@@ -22,7 +22,8 @@ public final class HidProtocolTest {
     public static void main(String[] args) {
         byte[] descriptor = HidProtocol.descriptor();
         List<Integer> ids = new ArrayList<>();
-        int offset = 0, collections = 0;
+        int offset = 0, collections = 0, currentId = 0, keyboardOutputItems = 0, keyboardOutputBits = 0;
+        int reportSize = 0, reportCount = 0;
         while (offset < descriptor.length) {
             int prefix = descriptor[offset++] & 0xFF;
             if (prefix == 0xFE) throw new AssertionError("Unexpected long item");
@@ -30,7 +31,18 @@ public final class HidProtocolTest {
             int size = sizeCode == 3 ? 4 : sizeCode;
             if (offset + size > descriptor.length) throw new AssertionError("Truncated descriptor");
             int type = (prefix >> 2) & 3, tag = (prefix >> 4) & 15;
-            if (prefix == 0x85) ids.add((int) descriptor[offset]);
+            int itemValue = 0;
+            for (int i = 0; i < size; i++) itemValue |= (descriptor[offset + i] & 0xFF) << (8 * i);
+            if (prefix == 0x75) reportSize = itemValue;
+            else if (prefix == 0x95) reportCount = itemValue;
+            if (prefix == 0x85) {
+                currentId = descriptor[offset] & 0xFF;
+                ids.add(currentId);
+            }
+            if (type == 0 && tag == 9 && currentId == 2) {
+                keyboardOutputItems++;
+                keyboardOutputBits += reportSize * reportCount;
+            }
             if (type == 0 && tag == 10) collections++;
             if (type == 0 && tag == 12) collections--;
             if (collections < 0) throw new AssertionError("Unbalanced descriptor");
@@ -38,6 +50,8 @@ public final class HidProtocolTest {
         }
         check(offset == descriptor.length && collections == 0, "HID 描述符完整且 Collection 闭合");
         check(ids.equals(Arrays.asList(1, 2, 3)), "鼠标/键盘/横滚 Report ID 为 1/2/3");
+        check(keyboardOutputItems == 2 && keyboardOutputBits == 8,
+                "键盘包含 5 位 LED 与 3 位填充，输出总长 1 字节且输入仍为 8 字节");
 
         byte[] mouse = HidProtocol.mouse(3, -200, 200, -1);
         check(mouse.length == 4 && mouse[0] == 3 && mouse[1] == (byte)0x81

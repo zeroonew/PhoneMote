@@ -119,7 +119,7 @@ public final class MouseService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-                .setContentTitle("PhoneMote")
+                .setContentTitle("PhoneMote（飞鼠）")
                 .setContentText(state)
                 .setContentIntent(open)
                 .setCategory(Notification.CATEGORY_SERVICE)

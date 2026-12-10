@@ -142,11 +142,15 @@ def build_android():
     for sub in ('gen', 'classes', 'dex'):
         os.makedirs(os.path.join(BUILD, sub), exist_ok=True)
     unsigned = os.path.join(BUILD, 'unsigned.apk')
+    compiled_res = os.path.join(BUILD, 'compiled-res.zip')
 
+    run([aapt2, 'compile', '--dir', os.path.join(ROOT, 'res'), '-o', compiled_res])
     run([aapt2, 'link', '-I', android_jar,
          '--manifest', os.path.join(ROOT, 'AndroidManifest.xml'),
          '--java', os.path.join(BUILD, 'gen'),
          '-A', os.path.join(ROOT, 'assets'),
+         '--auto-add-overlay',
+         '-R', compiled_res,
          '--min-sdk-version', '28', '--target-sdk-version', '35',
          '--version-code', version_code, '--version-name', version_name,
          '-o', unsigned])
