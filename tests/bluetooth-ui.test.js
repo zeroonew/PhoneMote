@@ -555,6 +555,17 @@ const tests = `
 
   assert.strictEqual(BASE_BTNS.btnMiddle.key, 'wheel');
   assert.strictEqual(BASE_BTNS.btnMiddle.name, '滚轮');
+  assert.ok(WHEEL_STICK_MARKUP.indexOf('wheel-rail') >= 0);
+  assert.ok(WHEEL_STICK_MARKUP.indexOf('wheel-chevron wheel-up') >= 0);
+  assert.ok(WHEEL_STICK_MARKUP.indexOf('wheel-chevron wheel-down') >= 0);
+  assert.strictEqual(WHEEL_STICK_MARKUP.split('<i></i>').length - 1, 3, '中央拨轮必须有三道滚花');
+  assert.strictEqual(__elems.btnMiddle.innerHTML, WHEEL_STICK_MARKUP, '初始化必须生成完整胶囊摇杆');
+  assert.deepStrictEqual(getFloatButtonSize('btnMiddle'), {width:48,height:84});
+  assert.strictEqual(__elems.btnMiddle.style.width, '48px');
+  assert.strictEqual(__elems.btnMiddle.style.height, '84px');
+  assert.strictEqual(__elems.btnMiddle.attributes['data-direction'], 'neutral');
+  assert.strictEqual(parseFloat(__elems.btnMiddle.style['--wheel-fill']), 0);
+  assert.strictEqual(defaultBtnPos('btnMiddle').y + 84, defaultBtnPos('btnLeft').y + 48, '滚轮与左键默认底边对齐');
   assert.strictEqual(wheelStickRate(0), 0);
   assert.strictEqual(wheelStickRate(WHEEL_STICK_DEADZONE), 0);
   assert.ok(wheelStickRate(-20) < 0, '上拖必须产生向上滚动的负协议值');
@@ -563,7 +574,7 @@ const tests = `
   assert.ok(wheelStickRate(60) > wheelStickRate(20), '下拖越远速度越快');
   assert.strictEqual(wheelStickRate(-999), -WHEEL_STICK_MAX_RATE);
   assert.strictEqual(wheelStickRate(999), WHEEL_STICK_MAX_RATE);
-  console.log('PASS 37: 初始中键替换为滚轮，上下方向、中心死区、速度递增和最大值正确');
+  console.log('PASS 37: 胶囊滚轮包含轨道/双向箭头/三道滚花，默认 48×84，滚动速率逻辑不变');
 
   onBtState(3, '已连接'); setMode('air'); clear();
   const wheelButton = __elems.btnMiddle;
@@ -579,21 +590,28 @@ const tests = `
   onFloatMove(ev([[320,320]]), 'btnMiddle');
   assert.strictEqual(wheelStick.offset, -WHEEL_STICK_RANGE);
   assert.ok(parseFloat(wheelButton.style['--wheel-offset']) < 0, '摇杆视觉应向上偏移');
+  assert.ok(parseFloat(wheelButton.style['--wheel-fill']) > 0, '上拖应显示轨道填充');
+  assert.strictEqual(wheelButton.attributes['data-direction'], 'up', '上拖只能进入上滚视觉状态');
   wheelStick.lastTime = 2000; wheelStick.remainder = 0; tickWheelStick(2100);
   assert.deepStrictEqual(inputCalls(), [['wheel',-1]]);
   onFloatUp(ev([]), 'btnMiddle');
   assert.strictEqual(wheelStick, null);
   assert.strictEqual(parseFloat(wheelButton.style['--wheel-offset']), 0, '松手必须回中');
+  assert.strictEqual(parseFloat(wheelButton.style['--wheel-fill']), 0, '松手必须清空轨道填充');
+  assert.strictEqual(wheelButton.attributes['data-direction'], 'neutral');
   clear(); tickWheelStick(2200);
   assert.strictEqual(inputCalls().length, 0, '松手后不得继续滚动');
 
   onFloatDown(ev([[200,400]]), 'btnMiddle');
   onFloatMove(ev([[200,480]]), 'btnMiddle');
+  assert.strictEqual(wheelButton.attributes['data-direction'], 'down', '下拖只能进入下滚视觉状态');
   wheelStick.lastTime = 3000; wheelStick.remainder = 0; tickWheelStick(3100);
   assert.deepStrictEqual(inputCalls(), [['wheel',1]]);
   onBtState(2, '断开');
   assert.strictEqual(wheelStick, null, '断连必须停止摇杆');
   assert.strictEqual(parseFloat(wheelButton.style['--wheel-offset']), 0);
+  assert.strictEqual(parseFloat(wheelButton.style['--wheel-fill']), 0);
+  assert.strictEqual(wheelButton.attributes['data-direction'], 'neutral');
 
   onBtState(3, '已连接'); setMode('air'); clear(); toggleEditButtons();
   onFloatDown(ev([[200,400]]), 'btnMiddle');
@@ -605,9 +623,36 @@ const tests = `
   setMode('air'); onFloatDown(ev([[200,400]]), 'btnMiddle');
   setMode('trackpad');
   assert.strictEqual(wheelStick, null, '退出飞鼠必须停止摇杆');
-  console.log('PASS 38: 摇杆只响应上下拖动，松手/断连/退模式停止，布局编辑不触发滚动');
+  console.log('PASS 38: 摇杆只响应上下拖动，方向状态与轨道填充同步，松手/断连/退模式全部复位');
 
-  console.log('ALL BLUETOOTH H5 TESTS PASSED: 38 groups');
+  setMode('air');
+  localStorage.setItem('pm_pos_btnMiddle', JSON.stringify({x:210,y:640}));
+  localStorage.setItem('pm_size_btnMiddle', '48');
+  bindFloatBtn('btnMiddle', defaultBtnPos('btnMiddle'));
+  assert.strictEqual(wheelButton.style.left, '210px', '未越界的旧位置必须保留');
+  assert.strictEqual(wheelButton.style.top, '640px', '未越界的旧位置必须保留');
+  localStorage.setItem('pm_pos_btnMiddle', JSON.stringify({x:999,y:999}));
+  bindFloatBtn('btnMiddle', defaultBtnPos('btnMiddle'));
+  assert.strictEqual(wheelButton.style.left, String(window.innerWidth - 48) + 'px');
+  assert.strictEqual(wheelButton.style.top, String(window.innerHeight - 84) + 'px', '旧正方形存档必须按 84px 新高度钳制');
+  assert.strictEqual(unmakeFloat('btnMiddle'), undefined);
+  assert.strictEqual(makeBaseFloat('btnMiddle'), true, '删除后必须允许重新添加滚轮');
+  assert.strictEqual(__elems.btnMiddle.innerHTML, WHEEL_STICK_MARKUP, '重新添加必须重建胶囊结构');
+  assert.strictEqual(__elems.btnMiddle.style.height, '84px');
+  assert.strictEqual(__elems.btnMiddle.attributes['data-direction'], 'neutral');
+  toggleEditButtons();
+  onFloatDown(ev([[300,700]]), 'btnMiddle');
+  onFloatMove(ev([[999,999]]), 'btnMiddle');
+  assert.strictEqual(wheelButton.style.left, String(window.innerWidth - 48) + 'px');
+  assert.strictEqual(wheelButton.style.top, String(window.innerHeight - 84) + 'px', '布局拖动不得让高摇杆超出底边');
+  onFloatUp(ev([]), 'btnMiddle'); finishLayoutEdit();
+  btnSizes.btnMiddle = 64; applyBtnSize();
+  assert.strictEqual(wheelButton.style.width, '64px');
+  assert.strictEqual(wheelButton.style.height, '112px', '缩放必须保持 1:1.75 宽高比');
+  btnSizes.btnMiddle = 48; applyBtnSize();
+  console.log('PASS 39: 旧位置保留/越界钳制、删后重加、布局拖动及缩放均使用真实滚轮高度');
+
+  console.log('ALL BLUETOOTH H5 TESTS PASSED: 39 groups');
   process.exit(0);
 })();
 `;
