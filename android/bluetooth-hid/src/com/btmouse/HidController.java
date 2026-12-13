@@ -60,6 +60,7 @@ final class HidController {
     private int mouseButtons;
     private byte[] lastMouse = HidProtocol.mouse(0, 0, 0, 0);
     private byte[] lastKeyboard = HidProtocol.keyboard(0, 0);
+    private byte[] lastConsumer = HidProtocol.consumer(0);
     private volatile String keyboardStatus = "等待键盘输入";
     private volatile byte hostProtocol = BluetoothHidDevice.PROTOCOL_REPORT_MODE;
 
@@ -259,6 +260,7 @@ final class HidController {
             try {
                 if (id == HidProtocol.MOUSE_ID) hid.replyReport(device, type, id, lastMouse);
                 else if (id == HidProtocol.KEYBOARD_ID) hid.replyReport(device, type, id, lastKeyboard);
+                else if (id == HidProtocol.CONSUMER_ID) hid.replyReport(device, type, id, lastConsumer);
             } catch (SecurityException ignored) {}
         }
 
@@ -347,6 +349,7 @@ final class HidController {
         mouseButtons = 0;
         lastMouse = HidProtocol.mouse(0, 0, 0, 0);
         lastKeyboard = HidProtocol.keyboard(0, 0);
+        lastConsumer = HidProtocol.consumer(0);
         state(STATE_CONNECTED, "已连接并记住此电脑，下次打开 APP 会自动回连");
         return true;
     }
@@ -533,6 +536,7 @@ final class HidController {
             currentHost = host;
             if (id == HidProtocol.MOUSE_ID) lastMouse = report.clone();
             if (id == HidProtocol.KEYBOARD_ID) lastKeyboard = report.clone();
+            if (id == HidProtocol.CONSUMER_ID) lastConsumer = report.clone();
         }
         try {
             boolean sent = currentHid.sendReport(currentHost, id, report);
@@ -590,6 +594,16 @@ final class HidController {
 
     void hscroll(int amount) {
         sendInput(HidProtocol.PAN_ID, HidProtocol.pan(amount));
+    }
+
+    boolean volumeStep(int direction) {
+        int bit = direction > 0 ? HidProtocol.VOLUME_UP_BIT
+                : direction < 0 ? HidProtocol.VOLUME_DOWN_BIT : 0;
+        if (bit == 0) return false;
+        if (!sendInput(HidProtocol.CONSUMER_ID, HidProtocol.consumer(bit))) return false;
+        // 与实体多媒体键相同：按下后短延时释放；Android 的按键重复负责长按连续调节。
+        handler.postDelayed(() -> sendInput(HidProtocol.CONSUMER_ID, HidProtocol.consumer(0)), KEY_HOLD_MS);
+        return true;
     }
 
     void zoom(int amount) {
@@ -671,6 +685,7 @@ final class HidController {
         mouseButtons = 0;
         sendInput(HidProtocol.MOUSE_ID, HidProtocol.mouse(0, 0, 0, 0));
         sendInput(HidProtocol.KEYBOARD_ID, HidProtocol.keyboard(0, 0));
+        sendInput(HidProtocol.CONSUMER_ID, HidProtocol.consumer(0));
     }
 
     void close() {

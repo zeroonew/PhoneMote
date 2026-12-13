@@ -18,6 +18,7 @@ import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.provider.Settings;
 import android.view.DisplayCutout;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -50,6 +51,19 @@ public final class MainActivity extends Activity {
     private String currentBarColor = DEFAULT_BAR_COLOR;
     private boolean currentBarLight;
     private boolean immersiveMode;
+    private final VolumeKeyRouter volumeKeys = new VolumeKeyRouter(new VolumeKeyRouter.Target() {
+        @Override
+        public boolean isConnected() {
+            HidController controller = MainActivity.this.controller();
+            return controller != null && controller.isConnected();
+        }
+
+        @Override
+        public boolean sendVolumeStep(int direction) {
+            HidController controller = MainActivity.this.controller();
+            return controller != null && controller.volumeStep(direction);
+        }
+    });
 
     private final MouseService.StateListener hidStateListener = (code, message) -> runOnUiThread(() -> {
         lastStateCode = code;
@@ -323,6 +337,20 @@ public final class MainActivity extends Activity {
         if (hasFocus && immersiveMode) applyImmersiveMode();
     }
 
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        // Android 会在长按时重复回调；每次已接管的回调都发送一次电脑音量步进。
+        if (volumeKeys.onKeyDown(keyCode)) return true;
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        // 只消费已经由本应用接管的按下事件，未连接时仍保持手机自身音量键行为。
+        if (volumeKeys.onKeyUp(keyCode)) return true;
+        return super.onKeyUp(keyCode, event);
+    }
+
     private void pushBluetoothState() {
         if (!pageReady || web == null) return;
         web.evaluateJavascript("window.onBtState&&window.onBtState(" + lastStateCode + ","
@@ -342,6 +370,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        volumeKeys.reset();
         sensors.stop();
         HidController controller = controller();
         if (controller != null) controller.releaseAll();
@@ -423,6 +452,11 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void vibrate(int strength) {
             runOnUiThread(() -> mechanicalFeedback(strength));
+        }
+
+        @JavascriptInterface
+        public void setVolumeKeysEnabled(boolean enabled) {
+            runOnUiThread(() -> volumeKeys.setEnabled(enabled));
         }
 
         @JavascriptInterface

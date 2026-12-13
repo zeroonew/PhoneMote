@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'android', 'bluetooth-hid', 'assets', 'index.html'), 'utf8');
 const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+require('assert').strictEqual((html.match(/id="p_volumeKeys"/g) || []).length, 1,
+  '面板必须且只能包含一个手机音量键开关');
 
 const mocks = `
 const assert = require('assert');
@@ -22,6 +24,7 @@ const btMock = {
   setImmersiveMode(enabled){ mockImmersive = enabled; btCalls.push(['immersive',enabled]); },
   vibrate(strength){ btCalls.push(['vibrate',strength]); },
   setSystemBars(color,light){ btCalls.push(['theme',color,light]); },
+  setVolumeKeysEnabled(enabled){ btCalls.push(['volumeKeys',enabled]); },
   getKeyboardStatus(){ return mockKeyboardStatus; },
   isConnected(){ return true; },
   mouseMove(x,y){ btCalls.push(['move',x,y]); }, click(x){ btCalls.push(['click',x]); },
@@ -652,7 +655,27 @@ const tests = `
   btnSizes.btnMiddle = 48; applyBtnSize();
   console.log('PASS 39: 旧位置保留/越界钳制、删后重加、布局拖动及缩放均使用真实滚轮高度');
 
-  console.log('ALL BLUETOOTH H5 TESTS PASSED: 39 groups');
+  clear();
+  assert.strictEqual(P.volumeKeys, false, '音量键控制电脑必须默认关闭');
+  assert.strictEqual(__elems.p_volumeKeys.checked, false);
+  assert.strictEqual(applyVolumeKeysSetting(false, false), false);
+  assert.deepStrictEqual(btCalls, [['volumeKeys',false]], '页面初始化必须向原生层同步默认关闭状态');
+  clear();
+  __elems.p_volumeKeys.checked = true;
+  __elems.p_volumeKeys.listeners.change[0]();
+  assert.strictEqual(P.volumeKeys, true);
+  assert.strictEqual(localStorage.getItem('pm_volumeKeys'), '1', '开启状态必须自动记忆');
+  assert.deepStrictEqual(btCalls, [['volumeKeys',true]], '开启后必须立即通知 Android 原生层');
+  assert.ok(__elems.lastTouch.textContent.indexOf('仅前台且蓝牙连接时生效') >= 0);
+  clear();
+  __elems.p_volumeKeys.checked = false;
+  __elems.p_volumeKeys.listeners.change[0]();
+  assert.strictEqual(P.volumeKeys, false);
+  assert.strictEqual(localStorage.getItem('pm_volumeKeys'), '0');
+  assert.deepStrictEqual(btCalls, [['volumeKeys',false]], '关闭后必须立即恢复手机音量键');
+  console.log('PASS 40: 面板音量键开关默认关闭、自动记忆并实时同步原生层');
+
+  console.log('ALL BLUETOOTH H5 TESTS PASSED: 40 groups');
   process.exit(0);
 })();
 `;

@@ -22,7 +22,9 @@ public final class HidProtocolTest {
     public static void main(String[] args) {
         byte[] descriptor = HidProtocol.descriptor();
         List<Integer> ids = new ArrayList<>();
+        List<Integer> consumerUsages = new ArrayList<>();
         int offset = 0, collections = 0, currentId = 0, keyboardOutputItems = 0, keyboardOutputBits = 0;
+        int consumerInputItems = 0, consumerInputBits = 0;
         int reportSize = 0, reportCount = 0;
         while (offset < descriptor.length) {
             int prefix = descriptor[offset++] & 0xFF;
@@ -43,15 +45,23 @@ public final class HidProtocolTest {
                 keyboardOutputItems++;
                 keyboardOutputBits += reportSize * reportCount;
             }
+            if (prefix == 0x09 && currentId == 4) consumerUsages.add(itemValue);
+            if (type == 0 && tag == 8 && currentId == 4) {
+                consumerInputItems++;
+                consumerInputBits += reportSize * reportCount;
+            }
             if (type == 0 && tag == 10) collections++;
             if (type == 0 && tag == 12) collections--;
             if (collections < 0) throw new AssertionError("Unbalanced descriptor");
             offset += size;
         }
         check(offset == descriptor.length && collections == 0, "HID 描述符完整且 Collection 闭合");
-        check(ids.equals(Arrays.asList(1, 2, 3)), "鼠标/键盘/横滚 Report ID 为 1/2/3");
+        check(ids.equals(Arrays.asList(1, 2, 3, 4)), "鼠标/键盘/横滚/音量 Report ID 为 1/2/3/4");
         check(keyboardOutputItems == 2 && keyboardOutputBits == 8,
                 "键盘包含 5 位 LED 与 3 位填充，输出总长 1 字节且输入仍为 8 字节");
+        check(consumerInputItems == 2 && consumerInputBits == 8
+                        && consumerUsages.equals(Arrays.asList(0xE9, 0xEA)),
+                "音量描述符包含 Volume Up/Down 两位输入和 6 位填充，总长 1 字节");
 
         byte[] mouse = HidProtocol.mouse(3, -200, 200, -1);
         check(mouse.length == 4 && mouse[0] == 3 && mouse[1] == (byte)0x81
@@ -102,6 +112,12 @@ public final class HidProtocolTest {
                 "AC Pan 有符号小端编码");
         byte[] panMax = HidProtocol.pan(99999);
         check(panMax[0] == (byte)0xFF && panMax[1] == 0x7F, "AC Pan 上限保护");
+
+        check(HidProtocol.consumer(0)[0] == 0
+                        && HidProtocol.consumer(HidProtocol.VOLUME_UP_BIT)[0] == 1
+                        && HidProtocol.consumer(HidProtocol.VOLUME_DOWN_BIT)[0] == 2
+                        && HidProtocol.consumer(255)[0] == 3,
+                "系统音量加/减位映射、全释放报告及未知高位屏蔽");
 
         System.out.println("ALL HID PROTOCOL TESTS PASSED: " + passed + " groups");
     }

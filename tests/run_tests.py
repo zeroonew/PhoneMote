@@ -39,8 +39,11 @@ def main():
     os.makedirs(classes, exist_ok=True)
     run(['javac', '-encoding', 'UTF-8', '-d', classes,
          os.path.join(ROOT, 'android', 'bluetooth-hid', 'src', 'com', 'btmouse', 'HidProtocol.java'),
-         os.path.join(TESTS, 'java', 'com', 'btmouse', 'HidProtocolTest.java')])
+         os.path.join(ROOT, 'android', 'bluetooth-hid', 'src', 'com', 'btmouse', 'VolumeKeyRouter.java'),
+         os.path.join(TESTS, 'java', 'com', 'btmouse', 'HidProtocolTest.java'),
+         os.path.join(TESTS, 'java', 'com', 'btmouse', 'VolumeKeyRouterTest.java')])
     run(['java', '-cp', classes, 'com.btmouse.HidProtocolTest'])
+    run(['java', '-cp', classes, 'com.btmouse.VolumeKeyRouterTest'])
 
     if os.name == 'nt':
         run([sys.executable, os.path.join(TESTS, 'test_server.py')])

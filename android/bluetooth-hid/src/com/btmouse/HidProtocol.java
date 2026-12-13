@@ -5,6 +5,9 @@ final class HidProtocol {
     static final int MOUSE_ID = 1;
     static final int KEYBOARD_ID = 2;
     static final int PAN_ID = 3;
+    static final int CONSUMER_ID = 4;
+    static final int VOLUME_UP_BIT = 1;
+    static final int VOLUME_DOWN_BIT = 2;
 
     private HidProtocol() {}
 
@@ -39,7 +42,13 @@ final class HidProtocol {
             (byte)0x85, (byte)0x03, (byte)0x16, (byte)0x01, (byte)0x80,
             (byte)0x26, (byte)0xFF, (byte)0x7F, (byte)0x75, (byte)0x10,
             (byte)0x95, (byte)0x01, (byte)0x0A, (byte)0x38, (byte)0x02,
-            (byte)0x81, (byte)0x06, (byte)0xC0
+            (byte)0x81, (byte)0x06, (byte)0xC0,
+            // Consumer Control：Report ID 4，bit0/bit1 分别为系统音量加、音量减。
+            (byte)0x05, (byte)0x0C, (byte)0x09, (byte)0x01, (byte)0xA1, (byte)0x01,
+            (byte)0x85, (byte)0x04, (byte)0x15, (byte)0x00, (byte)0x25, (byte)0x01,
+            (byte)0x75, (byte)0x01, (byte)0x95, (byte)0x02,
+            (byte)0x09, (byte)0xE9, (byte)0x09, (byte)0xEA, (byte)0x81, (byte)0x02,
+            (byte)0x95, (byte)0x01, (byte)0x75, (byte)0x06, (byte)0x81, (byte)0x03, (byte)0xC0
         };
     }
 
@@ -62,6 +71,10 @@ final class HidProtocol {
     static byte[] pan(int amount) {
         int value = Math.max(-32767, Math.min(32767, amount));
         return new byte[] {(byte)(value & 0xFF), (byte)((value >> 8) & 0xFF)};
+    }
+
+    static byte[] consumer(int buttons) {
+        return new byte[] {(byte)(buttons & 0x03)};
     }
 
     static int buttonBit(String which) {

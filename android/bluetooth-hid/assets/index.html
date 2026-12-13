@@ -312,6 +312,10 @@
       <input type="range" id="p_haptic" min="0" max="100" step="5" value="55">
       <div class="control-note">0 为关闭；调节后松手可试听。实际强度取决于手机马达与系统触感设置。</div>
     </div>
+    <div class="p-row" id="row_volume_keys">
+      <div class="lbl"><span>手机音量键控制电脑</span><input type="checkbox" id="p_volumeKeys" style="width:auto;" aria-label="手机音量键控制电脑"></div>
+      <div class="control-note">默认关闭；仅在 APP 前台且蓝牙已连接时生效。短按调一格、长按连续调整，关闭或断连后恢复手机自身音量。首次升级若音量键无响应，请重新配对以刷新电脑保存的 HID 描述符。</div>
+    </div>
     <div class="p-row" id="row_game">
       <div class="lbl"><span>游戏兼容模式（全屏游戏光标不动时开启）</span><input type="checkbox" id="p_game" style="width:auto;"></div>
     </div>
@@ -438,6 +442,7 @@ const P = {
   btnSize: 48,     // 悬浮按钮默认尺寸(px)；单个大小在布局编辑中选中后捏合调整
   gameAbs: false,  // 游戏兼容模式：位移附带 abs:1，服务端改用 SetCursorPos 绝对定位
   haptic: 55,      // 离散按键震动强度；0 关闭，鼠标移动永远不震动
+  volumeKeys: false, // 手机实体音量键控制电脑；仅在 APP 前台且 HID 已连接时生效
 };
 
 const TOUCH_DIRECTIONS = [
@@ -516,6 +521,26 @@ function hapticTap(scale = 1) {
   try { window.BT.vibrate(strength); return true; } catch(e) { return false; }
 }
 $('p_haptic').addEventListener('change', () => hapticTap(1));
+
+// 手机实体音量键控制电脑（自动记忆）；真正的按键拦截在 Android 原生层完成。
+function applyVolumeKeysSetting(enabled, persist = true) {
+  P.volumeKeys = !!enabled;
+  $('p_volumeKeys').checked = P.volumeKeys;
+  if (window.BT && typeof window.BT.setVolumeKeysEnabled === 'function') {
+    try { window.BT.setVolumeKeysEnabled(P.volumeKeys); } catch(e) {}
+  }
+  if (persist) { try { localStorage.setItem('pm_volumeKeys', P.volumeKeys ? '1' : '0'); } catch(e) {} }
+  return P.volumeKeys;
+}
+let initialVolumeKeys = false;
+try { initialVolumeKeys = localStorage.getItem('pm_volumeKeys') === '1'; } catch(e) {}
+applyVolumeKeysSetting(initialVolumeKeys, false);
+$('p_volumeKeys').addEventListener('change', () => {
+  const enabled = applyVolumeKeysSetting($('p_volumeKeys').checked);
+  $('lastTouch').textContent = enabled
+    ? '手机音量键已切换为控制电脑；仅前台且蓝牙连接时生效'
+    : '手机音量键已恢复控制手机自身音量';
+});
 
 // 游戏兼容模式开关（自动记忆）：开启后所有位移消息带 abs:1
 $('p_game').checked = P.gameAbs;
