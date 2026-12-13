@@ -342,7 +342,7 @@
 <div id="layoutEditBackdrop" class="layout-edit-backdrop" style="display:none">
   <div id="layoutEditStatus" class="layout-edit-status" role="status">正在操作按钮</div>
 </div>
-<button id="airLiftBtn" class="float-btn lift-btn" aria-pressed="false" aria-label="按住暂停鼠标移动" title="按住暂停移动，松开继续">暂停移动</button>
+<button id="airLiftBtn" class="float-btn lift-btn" aria-pressed="false" aria-label="按住暂停鼠标移动并调整手腕，松开重建手机姿态基准" title="按住暂停移动并调整手腕，松开按当前手机姿态重建基准">暂停移动</button>
 <button id="btnLeft" class="float-btn">左键</button>
 <button id="btnRight" class="float-btn">右键</button>
 <button id="btnMiddle" class="float-btn wheel-stick" data-direction="neutral" aria-label="滚轮摇杆：上下拖动，距离越远速度越快，松开停止" title="上下拖动滚轮，松开回中并停止"></button>
@@ -767,30 +767,49 @@ function flushMove() {
   }
 }
 
-// ============ 飞鼠模式（跟踪手机长轴指向向量，重力基准 + 自动起始姿态） ============
-// 核心：手机长轴(y,顶部)在地球系的方向向量 v = R·(0,1,0) = (-sinα·cosβ, cosα·cosβ, sinβ)
-// 该向量与滚转角γ无关（绕自身长轴旋转不改变指向），天然解决“转手机鼠标也动”
-// 每次进入飞鼠后，首个有效姿态自动成为起始方向，无需用户手动操作。
-// 映射：devX = v 相对起始竖直平面的方位偏差角(atan2)，devY = 俯仰角偏差（抬头=光标上移）
+// ============ 飞鼠模式（原生完整旋转矩阵 + 手机局部 xz 基准平面） ============
+// 原生路径：v = R_base^T · R_current · (0,1,0)，x=手机宽、y=手机长、z=屏幕法线。
+// 每次进入飞鼠自动采用首个姿态；按住“暂停移动”调整手腕，松开时按最新完整姿态重建基准。
+// 绕手机长轴的滚转不改变 v，因此不会带动光标；重建只清内部增量，电脑光标保持原地。
+// 兼容路径：无完整矩阵的 Web deviceorientation 仍使用旧重力基准算法。
 const AIR_DEAD = 0.6;  // 偏差角死区(°)，防手抖
 let lastAlpha = null, lastBeta = null, lastGamma = null;
 let poseActive = false;         // 是否已取得本次飞鼠会话的首个有效姿态
 let baseHX = 0, baseHY = 1;    // 起始方向：长轴水平指向单位向量
 let baseSX = 1, baseSY = 0;    // 起始 xz 平面的水平法线（右侧为正）
-let basePitch = 0;             // 起始俯仰角(°)
-let lastDevX = 0;              // 近朝天时方位角保持值
+let basePitch = 0;             // 兼容路径：起始俯仰角(°)
+let lastPhoneRotation = null;  // 原生路径：最新手机坐标系到地球系的完整旋转矩阵
+let basePhoneRotation = null;  // 原生路径：暂停松开时重建的手机局部基准
+let lastDevX = 0;              // 长轴接近局部 z 轴时保持水平偏差
 let poseVirX = 0, poseVirY = 0, poseSentX = 0, poseSentY = 0;
 let airLifted = false;
 
 function resetAirTracking() {
   poseActive = false;
+  lastPhoneRotation = null;
+  basePhoneRotation = null;
   lastDevX = 0;
   poseVirX = 0; poseVirY = 0; poseSentX = 0; poseSentY = 0;
   dxAcc = 0; dyAcc = 0;
 }
 
-// 首个有效传感器样本自动建立起始方向；姿态过于竖直时等待下一样本。
-function beginAirTracking(alpha, beta) {
+// 以当前完整姿态建立手机局部坐标系；不得发送反向增量把电脑光标拉回旧位置。
+function rebasePhoneFrame(rotation, initial = false) {
+  if (!rotation || rotation.length !== 9) return false;
+  basePhoneRotation = rotation.slice(0, 9);
+  lastDevX = 0;
+  poseVirX = 0; poseVirY = 0; poseSentX = 0; poseSentY = 0;
+  dxAcc = 0; dyAcc = 0;
+  poseActive = true;
+  $('devVal').textContent = '0.0/0.0';
+  $('lastTouch').textContent = initial ? '飞鼠已就绪，可直接控制' : '已按当前手机姿态重建基准';
+  log(initial ? '飞鼠已自动采用手机局部坐标系' : '暂停结束：手机局部坐标系已重建');
+  return true;
+}
+
+// 首个有效传感器样本自动建立起始方向；完整矩阵优先，旧向量路径保持兼容。
+function beginAirTracking(alpha, beta, rotation) {
+  if (rotation) return rebasePhoneFrame(rotation, true);
   const a = alpha * Math.PI / 180, b = beta * Math.PI / 180;
   const hx = -Math.sin(a) * Math.cos(b), hy = Math.cos(a) * Math.cos(b);
   const hLen = Math.hypot(hx, hy);
@@ -807,23 +826,41 @@ function beginAirTracking(alpha, beta) {
 }
 
 function onOrientation(e) {
+  const rotation = e.rotation && e.rotation.length === 9 ? e.rotation : null;
+  if (rotation) lastPhoneRotation = rotation;
   lastAlpha = e.alpha; lastBeta = e.beta; lastGamma = e.gamma;
   $('oriVal').textContent = (e.alpha==null?'-':e.alpha.toFixed(1)) + '/' + (e.beta==null?'-':e.beta.toFixed(1)) + '/' + (e.gamma==null?'-':e.gamma.toFixed(1));
   if (mode !== 'air' || e.alpha == null || e.beta == null) return;
-  if (!poseActive && !beginAirTracking(e.alpha, e.beta)) return;
-  // 长轴指向向量（与γ滚转无关）
-  const a = e.alpha * Math.PI / 180, b = e.beta * Math.PI / 180;
-  const vx = -Math.sin(a) * Math.cos(b), vy = Math.cos(a) * Math.cos(b), vz = Math.sin(b);
-  const hLen = Math.hypot(vx, vy);
-  let devX;
-  if (hLen < 0.1) {
-    devX = lastDevX;  // 手机头近朝天/朝地：方位角无意义，保持上次值避免跳变
+  if (!poseActive && !beginAirTracking(e.alpha, e.beta, rotation)) return;
+  let devX, devY;
+  if (rotation && basePhoneRotation) {
+    // 当前长轴先回到地球系，再左乘基准矩阵转置，得到手机局部坐标。
+    const wx = rotation[1], wy = rotation[4], wz = rotation[7], b = basePhoneRotation;
+    const vx = b[0]*wx + b[3]*wy + b[6]*wz;
+    const vy = b[1]*wx + b[4]*wy + b[7]*wz;
+    const vz = b[2]*wx + b[5]*wy + b[8]*wz;
+    const hLen = Math.hypot(vx, vy);
+    if (hLen < 0.1) {
+      devX = lastDevX;
+    } else {
+      devX = Math.atan2(vx, vy) * 180 / Math.PI;
+      lastDevX = devX;
+    }
+    devY = -(Math.asin(Math.max(-1, Math.min(1, vz))) * 180 / Math.PI);
   } else {
-    devX = Math.atan2(vx * baseSX + vy * baseSY, vx * baseHX + vy * baseHY) * 180 / Math.PI;
-    lastDevX = devX;
+    // 兼容旧 Web 路径：长轴指向向量在重力坐标系中的方位和俯仰。
+    const a = e.alpha * Math.PI / 180, b = e.beta * Math.PI / 180;
+    const vx = -Math.sin(a) * Math.cos(b), vy = Math.cos(a) * Math.cos(b), vz = Math.sin(b);
+    const hLen = Math.hypot(vx, vy);
+    if (hLen < 0.1) {
+      devX = lastDevX;  // 手机头近朝天/朝地：方位角无意义，保持上次值避免跳变
+    } else {
+      devX = Math.atan2(vx * baseSX + vy * baseSY, vx * baseHX + vy * baseHY) * 180 / Math.PI;
+      lastDevX = devX;
+    }
+    const pitch = Math.asin(Math.max(-1, Math.min(1, vz))) * 180 / Math.PI;
+    devY = -(pitch - basePitch);  // 抬头=光标上移(dy为负)
   }
-  const pitch = Math.asin(Math.max(-1, Math.min(1, vz))) * 180 / Math.PI;
-  let devY = -(pitch - basePitch);  // 抬头=光标上移(dy为负)
   // 死区
   if (Math.abs(devX) < AIR_DEAD) devX = 0;
   if (Math.abs(devY) < AIR_DEAD) devY = 0;
@@ -875,13 +912,19 @@ let scrollAcc = 0, hAcc = 0, zoomAcc = 0, panAccX = 0, panAccY = 0, zoomStep = 0
 let threeFired = false;         // 三指滑动快捷键每次手势只触发一次
 
 function setAirLifted(active) {
+  const wasAirLifted = airLifted;
   airLifted = !!active;
   const el = $('airLiftBtn');
   if (el) {
     el.className = 'float-btn lift-btn' + (airLifted ? ' is-held' : '');
     el.setAttribute('aria-pressed', airLifted ? 'true' : 'false');
   }
-  // 暂停期间持续吸收姿态目标；按下和松开都不产生补偿性跳变。
+  // 原生完整矩阵路径：按住期间只记录最新姿态，松开时重建局部基准，不补偿旧位移。
+  if (wasAirLifted && !airLifted && lastPhoneRotation) {
+    rebasePhoneFrame(lastPhoneRotation, false);
+    return;
+  }
+  // 无完整矩阵的兼容路径维持原行为。
   poseSentX = Math.round(poseVirX); poseSentY = Math.round(poseVirY);
   if (airLifted) { dxAcc = 0; dyAcc = 0; }
 }
@@ -1926,7 +1969,7 @@ function onFloatDown(e, id) {
     floatHold[id] = performance.now();
     setAirLifted(true);
     hapticTap(.7);
-    $('lastTouch').textContent = '光标移动已暂停：松开“暂停移动”继续控制';
+    $('lastTouch').textContent = '光标移动已暂停：调整手腕后松开，按当前手机姿态重建基准';
     return;
   }
   floatHold[id] = performance.now();
@@ -1992,7 +2035,7 @@ function onFloatUp(e, id) {
     if (!(id in floatHold)) return;
     delete floatHold[id];
     setAirLifted(false);
-    $('lastTouch').textContent = '光标移动已恢复';
+    $('lastTouch').textContent = lastPhoneRotation ? '已按当前手机姿态重建基准' : '光标移动已恢复';
     return;
   }
   if (!(id in floatHold)) return;
@@ -2117,12 +2160,12 @@ if (window.BT) {
   $('row_game').style.display = 'none';  // 蓝牙 HID 本身就是物理鼠标输入，无需驱动兼容开关
   HINTS.air = '像激光笔一样握持手机指向屏幕，切入飞鼠即可控制<br>' +
     '左右转动=水平移动 前后俯仰=垂直移动<br>' +
-    '按住「暂停移动」=光标静止，可调整握持姿势；松开后无跳变<br>' +
+    '按住「暂停移动」=光标静止，可调整手腕；松开后按当前手机姿态重建基准，无跳变<br>' +
     '点击/拖动请用悬浮左/右键；滚轮摇杆上下拖动，越远越快，松开停止';
   HELPS.air = '<b>蓝牙 HID</b>：电脑将手机识别为实体鼠标和键盘，无需接收器或驱动<br>' +
     '<b>直接使用</b>：切入飞鼠即自动采用当前握持方向，无需任何前置操作<br>' +
     '<b>指向</b>：左右转动=水平移动，前后俯仰=垂直移动<br>' +
-    '<b>暂停移动</b>：按住按钮暂停光标，松开后无跳变，方便手腕回到舒适位置<br>' +
+    '<b>暂停移动</b>：按住按钮暂停光标并调整手腕，松开时以当前手机完整姿态重建局部 xz 基准平面，不产生跳变<br>' +
     '<b>点击/拖动</b>使用悬浮左/右键；滚轮摇杆上拖上滚、下拖下滚，越远越快，松开停止<br>' +
     '<b>双指上下滑动</b>=滚轮，触摸期间姿态位移自动冻结';
   if (mode === 'air') { $('hint').innerHTML = HINTS.air; $('gestureHelp').innerHTML = HELPS.air; }
@@ -2169,7 +2212,15 @@ if (window.BT) {
     return acted && ok;
   };
 
-  // 原生旋转矢量 -> 与 Web deviceorientation 完全一致的 alpha/beta 约定。
+  // 原生旋转矢量提供完整 R；长轴用于诊断显示，完整矩阵用于手机局部基准。
+  window.onSensorRotation = function(r0, r1, r2, r3, r4, r5, r6, r7, r8) {
+    const vx = r1, vy = r4, vz = r7;
+    const vzClamped = Math.max(-1, Math.min(1, vz));
+    const beta = Math.asin(vzClamped) * 180 / Math.PI;
+    const alpha = Math.atan2(-vx, vy) * 180 / Math.PI;
+    onOrientation({ alpha: alpha, beta: beta, gamma: 0, rotation: [r0,r1,r2,r3,r4,r5,r6,r7,r8] });
+  };
+  // 兼容只提供长轴向量的旧 Web/测试入口。
   window.onSensorVector = function(vx, vy, vz) {
     const vzClamped = Math.max(-1, Math.min(1, vz));
     const beta = Math.asin(vzClamped) * 180 / Math.PI;

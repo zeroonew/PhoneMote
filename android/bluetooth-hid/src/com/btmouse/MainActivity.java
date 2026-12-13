@@ -146,10 +146,14 @@ public final class MainActivity extends Activity {
 
         sensors = new SensorBridge(this, new SensorBridge.Listener() {
             @Override
-            public void onVector(float vx, float vy, float vz) {
+            public void onRotation(float r0, float r1, float r2,
+                                   float r3, float r4, float r5,
+                                   float r6, float r7, float r8) {
                 runOnUiThread(() -> {
                     if (pageReady) web.evaluateJavascript(
-                            "window.onSensorVector&&window.onSensorVector(" + vx + "," + vy + "," + vz + ")", null);
+                            "window.onSensorRotation&&window.onSensorRotation("
+                                    + r0 + "," + r1 + "," + r2 + "," + r3 + "," + r4 + ","
+                                    + r5 + "," + r6 + "," + r7 + "," + r8 + ")", null);
                 });
             }
 

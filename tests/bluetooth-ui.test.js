@@ -675,7 +675,71 @@ const tests = `
   assert.deepStrictEqual(btCalls, [['volumeKeys',false]], '关闭后必须立即恢复手机音量键');
   console.log('PASS 40: 面板音量键开关默认关闭、自动记忆并实时同步原生层');
 
-  console.log('ALL BLUETOOTH H5 TESTS PASSED: 40 groups');
+  function frameMul(a, b) {
+    const out = new Array(9).fill(0);
+    for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
+      for (let k = 0; k < 3; k++) out[row*3+col] += a[row*3+k] * b[k*3+col];
+    }
+    return out;
+  }
+  function frameRx(deg) { const a=deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a); return [1,0,0,0,c,-s,0,s,c]; }
+  function frameRy(deg) { const a=deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a); return [c,0,s,0,1,0,-s,0,c]; }
+  function frameRz(deg) { const a=deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a); return [c,-s,0,s,c,0,0,0,1]; }
+  function frameAxis(x,y,z,deg) {
+    const len=Math.hypot(x,y,z); x/=len; y/=len; z/=len;
+    const a=deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a),t=1-c;
+    return [t*x*x+c,t*x*y-s*z,t*x*z+s*y, t*y*x+s*z,t*y*y+c,t*y*z-s*x, t*z*x-s*y,t*z*y+s*x,t*z*z+c];
+  }
+  function feedFrame(r) { onSensorRotation.apply(null, r); }
+  function assertFrame(actual, expected, message) {
+    for (let i=0;i<9;i++) assert.ok(Math.abs(actual[i]-expected[i])<1e-6, message+' ['+i+']');
+  }
+  const previousAirSmooth = P.airSmooth;
+  P.airSmooth = 1; P.airSens = 25;
+  setMode('trackpad'); setMode('air'); onBtState(3, '已连接'); clear();
+  const arbitraryBase = frameMul(frameAxis(0.3,-0.5,0.8,67), frameRz(-23));
+  feedFrame(arbitraryBase);
+  assert.strictEqual(poseActive, true); assertFrame(basePhoneRotation, arbitraryBase, '首个完整姿态必须建立局部基准');
+  assert.strictEqual(inputCalls().length, 0, '建立局部基准不得移动光标');
+  freezeUntil=0; touching=false; lastSend=0;
+  feedFrame(frameMul(arbitraryBase, frameRz(-8)));
+  assert.strictEqual(__elems.devVal.textContent, '8.0/0.0', '任意重力方向下都应使用手机局部 x/y 计算水平偏差');
+  assert.deepStrictEqual(inputCalls(), [['move',200,0]]);
+  clear();
+  feedFrame(frameMul(frameMul(arbitraryBase, frameRz(-8)), frameRy(35)));
+  assert.strictEqual(__elems.devVal.textContent, '8.0/0.0');
+  assert.strictEqual(inputCalls().length, 0, '绕手机长轴滚转不得改变局部长轴指向或产生位移');
+  rebasePhoneFrame(arbitraryBase, true); clear(); lastSend=0;
+  feedFrame(frameMul(arbitraryBase, frameRx(6)));
+  assert.strictEqual(__elems.devVal.textContent, '0.0/-6.0', '局部屏幕法线 z 分量应控制纵向方向');
+  assert.deepStrictEqual(inputCalls(), [['move',0,-150]]);
+  console.log('PASS 41: 任意空间姿态下采用手机局部 x/y/z，方向正确且长轴滚转保持不变');
+
+  setMode('trackpad'); setMode('air'); onBtState(3, '已连接'); clear();
+  const beforePause = frameMul(frameAxis(-0.2,0.7,0.4,39), frameRx(18));
+  feedFrame(beforePause); lastSend=0; freezeUntil=0; touching=false;
+  feedFrame(frameMul(beforePause, frameRz(-10)));
+  assert.strictEqual(inputCalls().length, 1, '暂停前先建立非零内部位移');
+  onFloatDown(ev([[10,10]]), 'airLiftBtn'); clear();
+  const adjustedWrist = frameMul(frameAxis(0.6,0.2,-0.5,82), frameRy(-31));
+  feedFrame(adjustedWrist); flushMove();
+  assert.strictEqual(inputCalls().length, 0, '暂停期间调整手腕不得输出位移');
+  assertFrame(basePhoneRotation, beforePause, '暂停期间只能记录最新姿态，不能提前重建');
+  onFloatUp(ev([]), 'airLiftBtn');
+  assert.strictEqual(airLifted, false); assert.strictEqual(inputCalls().length, 0, '松开重建不得发送反向补偿');
+  assertFrame(basePhoneRotation, adjustedWrist, '松开瞬间必须以最新手腕姿态重建');
+  assert.strictEqual(poseVirX, 0); assert.strictEqual(poseVirY, 0);
+  assert.strictEqual(poseSentX, 0); assert.strictEqual(poseSentY, 0);
+  assert.strictEqual(dxAcc, 0); assert.strictEqual(dyAcc, 0);
+  feedFrame(adjustedWrist); flushMove();
+  assert.strictEqual(inputCalls().length, 0, '重建后同一姿态必须保持光标原地');
+  clear(); lastSend=0;
+  feedFrame(frameMul(adjustedWrist, frameRx(5)));
+  assert.deepStrictEqual(inputCalls(), [['move',0,-125]], '再次移动只能使用重建后的局部基准');
+  setMode('trackpad'); P.airSmooth = previousAirSmooth;
+  console.log('PASS 42: 暂停调整手腕、松开重建和再次移动全过程无跳变且不残留旧增量');
+
+  console.log('ALL BLUETOOTH H5 TESTS PASSED: 42 groups');
   process.exit(0);
 })();
 `;

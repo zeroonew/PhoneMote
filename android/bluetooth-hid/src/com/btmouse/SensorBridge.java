@@ -6,10 +6,12 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 
-/** 将 Android 旋转矢量转换为手机长轴在地球坐标系中的单位向量。 */
+/** 将 Android 旋转矢量转换为手机坐标系到地球坐标系的完整旋转矩阵。 */
 final class SensorBridge implements SensorEventListener {
     interface Listener {
-        void onVector(float vx, float vy, float vz);
+        void onRotation(float r0, float r1, float r2,
+                        float r3, float r4, float r5,
+                        float r6, float r7, float r8);
         void onError(String message);
     }
 
@@ -51,8 +53,10 @@ final class SensorBridge implements SensorEventListener {
     @Override
     public void onSensorChanged(SensorEvent event) {
         SensorManager.getRotationMatrixFromVector(rotation, event.values);
-        // R * (0,1,0)：与 Web 飞鼠 alpha/beta 公式使用同一坐标约定。
-        listener.onVector(rotation[1], rotation[4], rotation[7]);
+        // 完整 R：Web 端用 R_base^T · R · (0,1,0) 建立手机局部 xz 基准平面。
+        listener.onRotation(rotation[0], rotation[1], rotation[2],
+                rotation[3], rotation[4], rotation[5],
+                rotation[6], rotation[7], rotation[8]);
     }
 
     @Override
